@@ -1,4 +1,4 @@
-﻿const GAS_URL = "https://script.google.com/macros/s/TON_DEPLOIEMENT/exec";
+﻿const GAS_URL = "https://script.google.com/macros/s/AKfycbzH2xIGFuHS1rp1OycduNie2VNAJHbct9ETErDUFg0qy3uvC_ectm7KvYX5b6ryPYq3/exec";
 const INFLUX_URL = "https://us-east-1-1.aws.cloud2.influxdata.com/api/v2/query?org=gild.lb%40gmail.com";
 const INFLUX_TOKEN = "umZl55LfDLjRHM0brnmjjtEWKGuAPOryHv-gvVM4CH2V7CjVqefK85216gMcky8ETOhnsmRZv4lhboMfB2UlBA==";
 
@@ -21,12 +21,16 @@ function moonInfo(date = new Date()) {
 
 async function fetchAirSeries(range = "-2h") {
   const flux = `from(bucket:"SCD41_Data") |> range(start:${range}) |> filter(fn:(r)=>r._measurement=="air_quality")`;
-  const r = await fetch(INFLUX_URL, { method:"POST", headers:{ Authorization:"Token "+INFLUX_TOKEN, "Content-Type":"application/vnd.flux" }, body:flux });
+  const r = await fetch(INFLUX_URL, {
+    method: "POST",
+    headers: { Authorization: "Token " + INFLUX_TOKEN, "Content-Type": "application/vnd.flux" },
+    body: flux
+  });
   const rows = [];
   (await r.text()).split(/\r?\n/).forEach(l => {
     if (!l || l.startsWith("#") || l.startsWith(",result")) return;
     const c = l.split(",");
-    rows.push({ t: c[c.length-5], v: Number(c[c.length-3]), f: c[c.length-2] });
+    rows.push({ t: c[c.length - 5], v: Number(c[c.length - 3]), f: c[c.length - 2] });
   });
   return rows;
 }
@@ -38,7 +42,8 @@ async function fetchMeteo36h() {
 
 async function checkOverlayBanner() {
   try {
-    const s = await (await fetch(GAS_URL)).json();
+    const r = await fetch(GAS_URL, { cache: "no-store" });
+    const s = await r.json();
     const el = document.getElementById("overlayMsg");
     if (!el) return;
     if (s.state && s.state.mode === "message" && s.state.text && Date.now() < s.state.until) {
