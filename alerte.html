@@ -1,0 +1,38 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Alerte CO2</title>
+  <style>
+    body{margin:0;background:#1c090b;color:#fff;font-family:system-ui,sans-serif;padding:28px}
+    .co2{font-size:96px;font-weight:900;color:#ff6b6b}
+    .card{background:#2a1114;border:1px solid #5c2228;border-radius:16px;padding:20px;margin-top:16px;font-size:24px}
+    #overlayMsg{display:none;position:fixed;inset:0;background:#020617e6;font-size:42px;align-items:center;justify-content:center}
+  </style>
+</head>
+<body>
+  <div id="overlayMsg"></div>
+  <div>ALERTE QUALITÉ DE L'AIR</div>
+  <div class="co2" id="co2Val">-- ppm</div>
+  <div class="card" id="reco">Ouvre les fenêtres en grand 10 min et surveille la redescente.</div>
+  <div class="card" id="hist">Historique récent : --</div>
+  <script src="shared.js"></script>
+  <script>
+    async function refresh() {
+      await checkOverlayBanner();
+      const rows = await fetchAirSeries("-2h");
+      const co2Rows = rows.filter(r=>r.f==="co2");
+      if (!co2Rows.length) return;
+      const cur = co2Rows[co2Rows.length-1].v;
+      const prev = co2Rows[Math.max(0, co2Rows.length-5)].v;
+      document.getElementById("co2Val").textContent = Math.round(cur) + " ppm";
+      const delta = Math.round(cur - prev);
+      document.getElementById("reco").textContent = cur > 1300
+        ? `Ventilation active recommandée (tendance ${delta>=0?"+":""}${delta} ppm).`
+        : `Redescente en cours (${Math.round(cur)} ppm) : tu peux réduire l'aération.`;
+      document.getElementById("hist").textContent = "Derniers points : " + co2Rows.slice(-8).map(r=>Math.round(r.v)).join(" → ");
+    }
+    refresh(); setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

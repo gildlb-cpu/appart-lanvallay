@@ -1,0 +1,49 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Station Lanvallay</title>
+  <style>
+    body{margin:0;background:#0b111a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:24px}
+    .hdr{display:flex;justify-content:space-between;align-items:center}
+    .clock{font-size:46px;font-weight:800}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+    .card{background:#131c2b;border:1px solid #243247;border-radius:14px;padding:16px}
+    #overlayMsg{display:none;position:fixed;inset:0;background:#020617e6;font-size:42px;align-items:center;justify-content:center}
+  </style>
+</head>
+<body>
+  <div id="overlayMsg"></div>
+  <div class="hdr">
+    <div><strong style="font-size:28px">Lanvallay</strong> — <span id="dateS"></span> • <span id="saintS"></span></div>
+    <div class="clock" id="clockS">--:--</div>
+  </div>
+  <div class="grid">
+    <div class="card"><div>CO2 / Temp / Hygro</div><div id="airS" style="font-size:24px;margin-top:6px">--</div></div>
+    <div class="card"><div>Ventilation</div><div id="ventS" style="font-size:24px;margin-top:6px">--</div></div>
+    <div class="card"><div>Pluie & Soleil 36 h</div><div id="sunRainS" style="font-size:24px;margin-top:6px">--</div></div>
+  </div>
+  <script src="shared.js"></script>
+  <script>
+    async function refresh() {
+      await checkOverlayBanner();
+      const n = new Date();
+      document.getElementById("clockS").textContent = n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+      document.getElementById("dateS").textContent = n.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+      const mmdd = String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+      document.getElementById("saintS").textContent = "Saint : " + (SAINTS[mmdd] || "du jour");
+      const air = await fetchAirSeries("-30m");
+      const last = {}; air.forEach(r=>last[r.f]=r.v);
+      const co2 = Math.round(last.co2||0);
+      document.getElementById("airS").textContent = `${co2} ppm • ${(last.temperature||0).toFixed(1)}°C • ${Math.round(last.humidity||0)}%`;
+      document.getElementById("ventS").textContent = co2 > 1000 ? "Aérer maintenant" : "Air stable";
+      const met = await fetchMeteo36h();
+      const h = met.hourly;
+      const pluie36 = h.precipitation.slice(0,36).reduce((a,b)=>a+(b||0),0);
+      const soleil36 = h.sunshine_duration.slice(0,36).reduce((a,b)=>a+(b||0),0)/3600;
+      document.getElementById("sunRainS").textContent = `${pluie36.toFixed(1)} mm • ${soleil36.toFixed(1)} h`;
+    }
+    refresh(); setInterval(refresh, 15000);
+  </script>
+</body>
+</html>

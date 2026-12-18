@@ -1,0 +1,63 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Briefing du matin</title>
+  <style>
+    body{margin:0;background:#090d16;color:#f8fafc;font-family:system-ui,sans-serif;padding:28px}
+    .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #1e293b;padding-bottom:14px}
+    .clock{font-size:64px;font-weight:800;letter-spacing:2px}
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:22px}
+    .box{background:#111827;border:1px solid #1f2937;border-radius:16px;padding:20px;font-size:22px}
+    .lbl{font-size:14px;color:#94a3b8;text-transform:uppercase;margin-bottom:8px}
+    #overlayMsg{display:none;position:fixed;inset:0;background:#020617e6;color:#fff;font-size:42px;font-weight:700;align-items:center;justify-content:center;text-align:center;padding:40px}
+  </style>
+</head>
+<body>
+  <div id="overlayMsg"></div>
+  <div class="top">
+    <div>
+      <div id="dateTxt" style="font-size:26px"></div>
+      <div id="saintTxt" style="color:#38bdf8;font-size:22px"></div>
+    </div>
+    <div class="clock" id="clock">--:--</div>
+  </div>
+  <div class="grid">
+    <div class="box"><div class="lbl">Qualité de l'air</div><div id="airTxt">Chargement...</div></div>
+    <div class="box"><div class="lbl">Lune</div><div id="moonTxt">Chargement...</div></div>
+    <div class="box"><div class="lbl">Température & Tenue</div><div id="clothTxt">Chargement...</div></div>
+    <div class="box"><div class="lbl">Parapluie (7h30-8h / 14h-17h)</div><div id="rainTxt">Chargement...</div></div>
+  </div>
+  <div style="margin-top:24px;font-size:26px;color:#cbd5e1">Bonne journée les filles, passez une super école !</div>
+  <script src="shared.js"></script>
+  <script>
+    function tickClock() {
+      const n = new Date();
+      document.getElementById("clock").textContent = n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+      document.getElementById("dateTxt").textContent = n.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+      const mmdd = String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
+      document.getElementById("saintTxt").textContent = "Saint du jour : " + (SAINTS[mmdd] || "du jour");
+      const m = moonInfo(n);
+      document.getElementById("moonTxt").textContent = `${m.phase} — pleine lune dans ${m.daysToFull} j`;
+    }
+    async function loadData() {
+      tickClock(); await checkOverlayBanner();
+      const air = await fetchAirSeries("-30m");
+      const last = {}; air.forEach(r => last[r.f] = r.v);
+      document.getElementById("airTxt").textContent = `CO2 ${Math.round(last.co2||0)} ppm • ${(last.temperature||0).toFixed(1)}°C • ${Math.round(last.humidity||0)}%`;
+      const met = await fetchMeteo36h();
+      const h = met.hourly;
+      const tMax = Math.max(...h.temperature_2m.slice(0,24));
+      const vet = tMax <= 10 ? "Manteau chaud + écharpe" : tMax <= 16 ? "Veste / blouson" : "Tenue légère";
+      document.getElementById("clothTxt").textContent = `Max ${Math.round(tMax)}°C — ${vet}`;
+      let pluie = 0, proba = 0;
+      h.time.slice(0,36).forEach((iso,i)=>{
+        const hr = new Date(iso).getHours();
+        if ([7,8,14,15,16,17].includes(hr)) { pluie += h.precipitation[i]||0; proba = Math.max(proba, h.precipitation_probability[i]||0); }
+      });
+      document.getElementById("rainTxt").textContent = (pluie>=0.5||proba>=50) ? `Oui (${pluie.toFixed(1)} mm, max ${proba}%)` : "Non, trajets au sec";
+    }
+    loadData(); setInterval(loadData, 15000);
+  </script>
+</body>
+</html>

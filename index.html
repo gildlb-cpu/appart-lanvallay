@@ -1,0 +1,85 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pilotage Appart</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px}
+    .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin-bottom:12px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    button,input{width:100%;padding:10px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#fff;font-size:15px}
+    button.primary{background:#1f6feb;border:none;font-weight:600}
+    button.warn{background:#9e2a2b;border:none;font-weight:600}
+    .days{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+    .days label{background:#21262d;padding:6px 10px;border-radius:8px;font-size:13px}
+    .kpi{font-size:22px;font-weight:700}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div>Appartement — Direct</div>
+    <div class="grid" style="margin-top:8px">
+      <div>CO2 : <span id="co2" class="kpi">--</span> ppm</div>
+      <div>Temp / Hum : <span id="th" class="kpi">--</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <div>Interfaces tablette (déclenchement immédiat)</div>
+    <div class="grid" style="margin-top:8px">
+      <button class="primary" onclick="trigger('briefing')">Briefing filles</button>
+      <button onclick="trigger('station')">Station météo</button>
+      <button class="warn" onclick="trigger('alerte')">Alerte CO2</button>
+      <button onclick="openLocal('briefing.html')">Aperçu briefing</button>
+    </div>
+  </div>
+  <div class="card">
+    <div>Message 2 minutes sur tablette</div>
+    <input id="msg" placeholder="Ex. : N'oubliez pas les baskets !" style="margin:8px 0">
+    <button class="primary" onclick="sendMsg()">Envoyer (120 s)</button>
+  </div>
+  <div class="card">
+    <div>Planification quotidienne briefing</div>
+    <div class="days" id="daysBox">
+      <label><input type="checkbox" value="1" checked> Lun</label>
+      <label><input type="checkbox" value="2" checked> Mar</label>
+      <label><input type="checkbox" value="3" checked> Mer</label>
+      <label><input type="checkbox" value="4" checked> Jeu</label>
+      <label><input type="checkbox" value="5" checked> Ven</label>
+      <label><input type="checkbox" value="6"> Sam</label>
+      <label><input type="checkbox" value="0"> Dim</label>
+    </div>
+    <div class="grid">
+      <input id="time" type="time" value="07:35">
+      <button class="primary" onclick="saveSchedule()">Enregistrer</button>
+    </div>
+  </div>
+<script src="shared.js"></script>
+<script>
+async function trigger(mode, text="") {
+  await fetch(GAS_URL, { method:"POST", body:JSON.stringify({ action:"trigger", mode, text, ttlSec: mode==="message"?120:900 }) });
+}
+function sendMsg() { const t = document.getElementById("msg").value.trim(); if (t) trigger("message", t); }
+function openLocal(page) { window.open(page, "_blank"); }
+async function saveSchedule() {
+  const [h,m] = document.getElementById("time").value.split(":").map(Number);
+  const days = [...document.querySelectorAll("#daysBox input:checked")].map(i=>i.value).join("");
+  await fetch(GAS_URL, { method:"POST", body:JSON.stringify({ action:"set_schedule", enabled:true, days, hour:h, minute:m }) });
+}
+async function refreshKpi() {
+  const flux = `from(bucket:"SCD41_Data") |> range(start:-30m) |> filter(fn:(r)=>r._measurement=="air_quality") |> last()`;
+  const r = await fetch(INFLUX_URL, { method:"POST", headers:{ Authorization:"Token "+INFLUX_TOKEN, "Content-Type":"application/vnd.flux" }, body:flux });
+  const txt = await r.text();
+  const map = {};
+  txt.split(/\r?\n/).forEach(l => {
+    if (!l || l.startsWith("#") || l.startsWith(",result")) return;
+    const c = l.split(",");
+    map[c[c.length-2]] = c[c.length-3];
+  });
+  if (map.co2) document.getElementById("co2").textContent = Math.round(map.co2);
+  if (map.temperature && map.humidity) document.getElementById("th").textContent = `${Number(map.temperature).toFixed(1)}° / ${Math.round(map.humidity)}%`;
+}
+refreshKpi(); setInterval(refreshKpi, 15000);
+</script>
+</body>
+</html>
