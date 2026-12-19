@@ -14,6 +14,7 @@
     .days{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
     .days label{background:#21262d;padding:6px 10px;border-radius:8px;font-size:13px}
     .kpi{font-size:22px;font-weight:700}
+    #status{margin-top:8px;font-size:13px;color:#58a6ff;min-height:18px}
   </style>
 </head>
 <body>
@@ -32,6 +33,7 @@
       <button class="warn" onclick="trigger('alerte')">Alerte CO2</button>
       <button onclick="openLocal('briefing.html')">Aperçu briefing</button>
     </div>
+    <div id="status"></div>
   </div>
   <div class="card">
     <div>Message 2 minutes sur tablette</div>
@@ -56,15 +58,25 @@
   </div>
 <script src="shared.js"></script>
 <script>
+function setStatus(txt) { document.getElementById("status").textContent = txt; }
+async function postGas(payload) {
+  setStatus("Envoi en cours...");
+  try {
+    await fetch(GAS_URL, { method:"POST", mode:"no-cors", body:JSON.stringify(payload) });
+    setStatus("Envoyé : " + (payload.mode || payload.action));
+  } catch (e) {
+    setStatus("Erreur réseau : " + e.message);
+  }
+}
 async function trigger(mode, text="") {
-  await fetch(GAS_URL, { method:"POST", body:JSON.stringify({ action:"trigger", mode, text, ttlSec: mode==="message"?120:900 }) });
+  await postGas({ action:"trigger", mode, text, ttlSec: mode==="message"?120:900 });
 }
 function sendMsg() { const t = document.getElementById("msg").value.trim(); if (t) trigger("message", t); }
 function openLocal(page) { window.open(page, "_blank"); }
 async function saveSchedule() {
   const [h,m] = document.getElementById("time").value.split(":").map(Number);
   const days = [...document.querySelectorAll("#daysBox input:checked")].map(i=>i.value).join("");
-  await fetch(GAS_URL, { method:"POST", body:JSON.stringify({ action:"set_schedule", enabled:true, days, hour:h, minute:m }) });
+  await postGas({ action:"set_schedule", enabled:true, days, hour:h, minute:m });
 }
 async function refreshKpi() {
   const flux = `from(bucket:"SCD41_Data") |> range(start:-30m) |> filter(fn:(r)=>r._measurement=="air_quality") |> last()`;

@@ -2,7 +2,7 @@
 const INFLUX_URL = "https://us-east-1-1.aws.cloud2.influxdata.com/api/v2/query?org=gild.lb%40gmail.com";
 const INFLUX_TOKEN = "umZl55LfDLjRHM0brnmjjtEWKGuAPOryHv-gvVM4CH2V7CjVqefK85216gMcky8ETOhnsmRZv4lhboMfB2UlBA==";
 
-const SAINTS = {"12-18":"Gatien","12-25":"Noël","01-01":"Jour de l'An"};
+const SAINTS = {"12-18":"Gatien","12-19":"Urbain","12-25":"Noël","01-01":"Jour de l'An"};
 
 function moonInfo(date = new Date()) {
   const synodic = 29.53058867;
@@ -45,12 +45,25 @@ async function checkOverlayBanner() {
     const r = await fetch(GAS_URL, { cache: "no-store" });
     const s = await r.json();
     const el = document.getElementById("overlayMsg");
-    if (!el) return;
-    if (s.state && s.state.mode === "message" && s.state.text && Date.now() < s.state.until) {
-      el.textContent = s.state.text;
-      el.style.display = "flex";
-    } else {
-      el.style.display = "none";
+    const st = s.state || {};
+    const actif = st.until && Date.now() < st.until;
+    const page = location.pathname.split("/").pop() || "station.html";
+
+    if (el) {
+      if (st.mode === "message" && st.text && actif) {
+        el.textContent = st.text;
+        el.style.display = "flex";
+      } else {
+        el.style.display = "none";
+      }
+    }
+
+    if (page === "index.html") return;
+    if (actif && (st.mode === "briefing" || st.mode === "alerte")) {
+      const cible = st.mode + ".html";
+      if (page !== cible) location.href = cible;
+    } else if (page !== "station.html" && (!actif || st.mode === "station")) {
+      location.href = "station.html";
     }
   } catch (_) {}
 }
