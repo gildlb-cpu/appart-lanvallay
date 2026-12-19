@@ -11,7 +11,11 @@
     .kpi{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:10px;text-align:center}
     .kpi .val{font-size:24px;font-weight:700;color:#58a6ff}
     .kpi .lbl{font-size:12px;color:#8b949e}
-    .vent{background:#1f6feb22;border:1px solid #1f6feb;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:15px}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1f6feb22;border:1px solid #1f6feb;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:15px}
+    .badge{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
+    .led{width:11px;height:11px;border-radius:50%;background:#6e7681;display:inline-block}
+    .led.on{background:#3fb950;box-shadow:0 0 8px #3fb950}
+    .led.off{background:#8b949e}
     .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px}
     .card div{font-size:12px;color:#8b949e;margin-bottom:4px}
@@ -27,7 +31,10 @@
     <div class="kpi"><div class="val" id="kHum">--</div><div class="lbl">Hygro Int / Ext</div></div>
     <div class="kpi"><div class="val" id="kWifi">--</div><div class="lbl">Présence / Wi-Fi</div></div>
   </div>
-  <div class="vent" id="ventTxt">Préco ventilation : analyse...</div>
+  <div class="topbar">
+    <div id="ventTxt">Préco ventilation : analyse...</div>
+    <div class="badge"><span id="sLed" class="led"></span><span id="sPres">Présence : --</span></div>
+  </div>
   <div class="charts">
     <div class="card"><div>Lux mesuré vs Soleil prévu (48h)</div><canvas id="sLuxSun"></canvas></div>
     <div class="card"><div>Pluie mesurée vs Pluie prévue (48h)</div><canvas id="sRain"></canvas></div>
@@ -59,6 +66,8 @@ function drawAligned(id, seriesList, labelFn = fmtHM, extraScales = {}) {
       stepped: !!s.stepped,
       borderDash: s.dash || [],
       tension: 0.25,
+      pointRadius: 0,
+      pointHoverRadius: 3,
       yAxisID: s.yAxisID || "y"
     };
   });
@@ -76,6 +85,19 @@ function drawAligned(id, seriesList, labelFn = fmtHM, extraScales = {}) {
   });
 }
 
+function setStationPresence(v) {
+  const led = document.getElementById("sLed");
+  const txt = document.getElementById("sPres");
+  led.classList.remove("on", "off");
+  if (v === null || v === undefined) {
+    txt.textContent = "Présence : inconnu";
+    return;
+  }
+  const present = Number(v) > 0;
+  led.classList.add(present ? "on" : "off");
+  txt.textContent = present ? "Présent" : "Absent";
+}
+
 async function refreshStation() {
   const [d, m] = await Promise.all([fetchInfluxAll("-12h"), fetchMeteo()]);
   const co2 = pickField(d, ["co2"]);
@@ -86,7 +108,7 @@ async function refreshStation() {
   const lux = pickField(d, ["lux","luminosity","light","illuminance"]);
   const pluieMes = pickField(d, ["pluie_mm","rain","precipitation"]);
   const pres = pickField(d, ["presence","motion","pir"]);
-  const wifi = pickField(d, WIFI_FIELDS);
+  const wifi = pickField(d, typeof WIFI_FIELDS !== "undefined" ? WIFI_FIELDS : ["wifi_non_permanent","wifi_devices","wifi"]);
 
   const vCo2 = lastVal(co2), vTi = lastVal(tInt), vTe = lastVal(tExt) ?? m.current.temperature_2m;
   const vHi = lastVal(hInt), vHe = lastVal(hExt) ?? m.current.relative_humidity_2m;
@@ -97,6 +119,7 @@ async function refreshStation() {
   document.getElementById("kHum").textContent = `${vHi!==null?Math.round(vHi):"--"}% / ${Math.round(vHe)}%`;
   document.getElementById("kWifi").textContent = `${vPres!==null?(vPres>0?"Oui":"Non"):"--"} / ${vWifi!==null?Math.round(vWifi):"--"}`;
   document.getElementById("ventTxt").textContent = "Préco ventilation : " + conseilVentilation(vCo2||0, vTi, vTe, vHi, vHe);
+  setStationPresence(vPres);
 
   const sunPrev48 = m.hourly.time.map((iso, i) => ({ ms: Date.parse(iso), v: Math.round(m.hourly.sunshine_duration[i]/60) }));
   const rainPrev48 = m.hourly.time.map((iso, i) => ({ ms: Date.parse(iso), v: m.hourly.precipitation[i] }));
