@@ -2,48 +2,107 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Station Lanvallay</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Station Météo</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
-    body{margin:0;background:#0b111a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:24px}
-    .hdr{display:flex;justify-content:space-between;align-items:center}
-    .clock{font-size:46px;font-weight:800}
-    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
-    .card{background:#131c2b;border:1px solid #243247;border-radius:14px;padding:16px}
-    #overlayMsg{display:none;position:fixed;inset:0;background:#020617e6;font-size:42px;align-items:center;justify-content:center}
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
+    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+    .kpi{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:10px;text-align:center}
+    .kpi .val{font-size:24px;font-weight:700;color:#58a6ff}
+    .kpi .lbl{font-size:12px;color:#8b949e}
+    .vent{background:#1f6feb22;border:1px solid #1f6feb;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:15px}
+    .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px}
+    .card div{font-size:12px;color:#8b949e;margin-bottom:4px}
+    canvas{max-height:160px}
+    #overlayMsg{position:fixed;inset:0;background:#1f6febee;color:#fff;font-size:48px;font-weight:800;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:99}
   </style>
 </head>
 <body>
   <div id="overlayMsg"></div>
-  <div class="hdr">
-    <div><strong style="font-size:28px">Lanvallay</strong> — <span id="dateS"></span> • <span id="saintS"></span></div>
-    <div class="clock" id="clockS">--:--</div>
+  <div class="kpis">
+    <div class="kpi"><div class="val" id="kCo2">--</div><div class="lbl">CO2 (ppm)</div></div>
+    <div class="kpi"><div class="val" id="kTemp">--</div><div class="lbl">Temp Int / Ext</div></div>
+    <div class="kpi"><div class="val" id="kHum">--</div><div class="lbl">Hygro Int / Ext</div></div>
+    <div class="kpi"><div class="val" id="kWifi">--</div><div class="lbl">Présence / Wi-Fi</div></div>
   </div>
-  <div class="grid">
-    <div class="card"><div>CO2 / Temp / Hygro</div><div id="airS" style="font-size:24px;margin-top:6px">--</div></div>
-    <div class="card"><div>Ventilation</div><div id="ventS" style="font-size:24px;margin-top:6px">--</div></div>
-    <div class="card"><div>Pluie & Soleil 36 h</div><div id="sunRainS" style="font-size:24px;margin-top:6px">--</div></div>
+  <div class="vent" id="ventTxt">Préco ventilation : analyse...</div>
+  <div class="charts">
+    <div class="card"><div>Lux mesuré vs Soleil prévu</div><canvas id="sLuxSun"></canvas></div>
+    <div class="card"><div>Pluie mesurée vs Pluie prévue</div><canvas id="sRain"></canvas></div>
+    <div class="card"><div>CO2 (ppm)</div><canvas id="sCo2"></canvas></div>
+    <div class="card"><div>Temp Int / Ext (°C)</div><canvas id="sTemp"></canvas></div>
+    <div class="card"><div>Hygro Int / Ext (%)</div><canvas id="sHum"></canvas></div>
+    <div class="card"><div>Présence / Appareils Wi-Fi</div><canvas id="sWifi"></canvas></div>
   </div>
-  <script src="shared.js"></script>
-  <script>
-    async function refresh() {
-      await checkOverlayBanner();
-      const n = new Date();
-      document.getElementById("clockS").textContent = n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-      document.getElementById("dateS").textContent = n.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-      const mmdd = String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
-      document.getElementById("saintS").textContent = "Saint : " + (SAINTS[mmdd] || "du jour");
-      const air = await fetchAirSeries("-30m");
-      const last = {}; air.forEach(r=>last[r.f]=r.v);
-      const co2 = Math.round(last.co2||0);
-      document.getElementById("airS").textContent = `${co2} ppm • ${(last.temperature||0).toFixed(1)}°C • ${Math.round(last.humidity||0)}%`;
-      document.getElementById("ventS").textContent = co2 > 1000 ? "Aérer maintenant" : "Air stable";
-      const met = await fetchMeteo36h();
-      const h = met.hourly;
-      const pluie36 = h.precipitation.slice(0,36).reduce((a,b)=>a+(b||0),0);
-      const soleil36 = h.sunshine_duration.slice(0,36).reduce((a,b)=>a+(b||0),0)/3600;
-      document.getElementById("sunRainS").textContent = `${pluie36.toFixed(1)} mm • ${soleil36.toFixed(1)} h`;
+<script src="shared.js"></script>
+<script>
+const ch = {};
+function draw(id, labels, datasets) {
+  if (ch[id]) ch[id].destroy();
+  ch[id] = new Chart(document.getElementById(id), {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#e6edf3", boxWidth: 8, font: { size: 10 } } } },
+      scales: { x: { ticks: { color: "#8b949e", maxTicksLimit: 6, font: { size: 9 } } }, y: { ticks: { color: "#8b949e", font: { size: 9 } } } }
     }
-    refresh(); setInterval(refresh, 15000);
-  </script>
+  });
+}
+const fmt = iso => iso ? iso.slice(11,16) : "";
+
+async function refreshStation() {
+  const [d, m] = await Promise.all([fetchInfluxAll("-12h"), fetchMeteo()]);
+  const co2 = pickField(d, ["co2"]);
+  const tInt = pickField(d, ["temperature","temp_int"]);
+  const tExt = pickField(d, ["temp_ext","temperature_ext"]);
+  const hInt = pickField(d, ["humidity","hum_int"]);
+  const hExt = pickField(d, ["hum_ext","humidity_ext"]);
+  const lux = pickField(d, ["lux","luminosity","light"]);
+  const pluieMes = pickField(d, ["pluie_mm","rain","precipitation"]);
+  const pres = pickField(d, ["presence","motion","pir"]);
+  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi"]);
+
+  const vCo2 = lastVal(co2), vTi = lastVal(tInt), vTe = lastVal(tExt) ?? m.current.temperature_2m;
+  const vHi = lastVal(hInt), vHe = lastVal(hExt) ?? m.current.relative_humidity_2m;
+  const vPres = lastVal(pres), vWifi = lastVal(wifi);
+
+  document.getElementById("kCo2").textContent = vCo2 !== null ? Math.round(vCo2) : "--";
+  document.getElementById("kTemp").textContent = `${vTi!==null?vTi.toFixed(1):"--"}° / ${vTe.toFixed(1)}°`;
+  document.getElementById("kHum").textContent = `${vHi!==null?Math.round(vHi):"--"}% / ${Math.round(vHe)}%`;
+  document.getElementById("kWifi").textContent = `${vPres!==null?(vPres>0?"Oui":"Non"):"--"} / ${vWifi!==null?Math.round(vWifi):"--"}`;
+  document.getElementById("ventTxt").textContent = "Préco ventilation : " + conseilVentilation(vCo2||0, vTi, vTe, vHi, vHe);
+
+  const sunPrev = m.hourly.sunshine_duration.slice(0,12).map(s=>Math.round(s/60));
+  const rainPrev = m.hourly.precipitation.slice(0,12);
+  const hLabels = m.hourly.time.slice(0,12).map(t=>t.slice(11,13)+"h");
+
+  draw("sLuxSun", lux.length ? lux.map(p=>fmt(p.t)) : hLabels, [
+    { label:"Lux mesuré", data:lux.map(p=>p.v), borderColor:"#ffd33d" },
+    { label:"Soleil prévu (min/h)", data:sunPrev, borderColor:"#f0883e", borderDash:[4,4] }
+  ]);
+  draw("sRain", pluieMes.length ? pluieMes.map(p=>fmt(p.t)) : hLabels, [
+    { label:"Pluie mesurée", data:pluieMes.map(p=>p.v), borderColor:"#58a6ff" },
+    { label:"Pluie prévue (mm)", data:rainPrev, borderColor:"#a371f7", borderDash:[4,4] }
+  ]);
+  draw("sCo2", co2.map(p=>fmt(p.t)), [{ label:"CO2", data:co2.map(p=>p.v), borderColor:"#f85149" }]);
+  draw("sTemp", tInt.map(p=>fmt(p.t)), [
+    { label:"Int", data:tInt.map(p=>p.v), borderColor:"#58a6ff" },
+    { label:"Ext", data:tExt.map(p=>p.v), borderColor:"#f0883e" }
+  ]);
+  draw("sHum", hInt.map(p=>fmt(p.t)), [
+    { label:"Int", data:hInt.map(p=>p.v), borderColor:"#3fb950" },
+    { label:"Ext", data:hExt.map(p=>p.v), borderColor:"#a371f7" }
+  ]);
+  draw("sWifi", (wifi.length?wifi:pres).map(p=>fmt(p.t)), [
+    { label:"Wi-Fi", data:wifi.map(p=>p.v), borderColor:"#d29922", stepped:true },
+    { label:"Présence", data:pres.map(p=>p.v), borderColor:"#56d364", stepped:true }
+  ]);
+}
+refreshStation(); setInterval(refreshStation, 60000);
+checkOverlayBanner(); setInterval(checkOverlayBanner, 10000);
+</script>
 </body>
 </html>

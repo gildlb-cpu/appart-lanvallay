@@ -2,62 +2,71 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Briefing du matin</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Briefing Filles</title>
   <style>
-    body{margin:0;background:#090d16;color:#f8fafc;font-family:system-ui,sans-serif;padding:28px}
-    .top{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #1e293b;padding-bottom:14px}
-    .clock{font-size:64px;font-weight:800;letter-spacing:2px}
-    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:22px}
-    .box{background:#111827;border:1px solid #1f2937;border-radius:16px;padding:20px;font-size:22px}
-    .lbl{font-size:14px;color:#94a3b8;text-transform:uppercase;margin-bottom:8px}
-    #overlayMsg{display:none;position:fixed;inset:0;background:#020617e6;color:#fff;font-size:42px;font-weight:700;align-items:center;justify-content:center;text-align:center;padding:40px}
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:24px}
+    #clock{font-size:84px;font-weight:800;letter-spacing:2px;color:#58a6ff;line-height:1;margin-bottom:18px;text-align:center}
+    ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+    li{background:#161b22;border:1px solid #30363d;border-radius:14px;padding:14px 18px;font-size:22px;line-height:1.35}
+    .mot{background:#1f6feb22;border-color:#1f6feb;font-weight:700;text-align:center;font-size:25px}
+    #overlayMsg{position:fixed;inset:0;background:#1f6febee;color:#fff;font-size:48px;font-weight:800;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:99}
   </style>
 </head>
 <body>
   <div id="overlayMsg"></div>
-  <div class="top">
-    <div>
-      <div id="dateTxt" style="font-size:26px"></div>
-      <div id="saintTxt" style="color:#38bdf8;font-size:22px"></div>
-    </div>
-    <div class="clock" id="clock">--:--</div>
-  </div>
-  <div class="grid">
-    <div class="box"><div class="lbl">Qualité de l'air</div><div id="airTxt">Chargement...</div></div>
-    <div class="box"><div class="lbl">Lune</div><div id="moonTxt">Chargement...</div></div>
-    <div class="box"><div class="lbl">Température & Tenue</div><div id="clothTxt">Chargement...</div></div>
-    <div class="box"><div class="lbl">Parapluie (7h30-8h / 14h-17h)</div><div id="rainTxt">Chargement...</div></div>
-  </div>
-  <div style="margin-top:24px;font-size:26px;color:#cbd5e1">Bonne journée les filles, passez une super école !</div>
-  <script src="shared.js"></script>
-  <script>
-    function tickClock() {
-      const n = new Date();
-      document.getElementById("clock").textContent = n.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
-      document.getElementById("dateTxt").textContent = n.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
-      const mmdd = String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0");
-      document.getElementById("saintTxt").textContent = "Saint du jour : " + (SAINTS[mmdd] || "du jour");
-      const m = moonInfo(n);
-      document.getElementById("moonTxt").textContent = `${m.phase} — pleine lune dans ${m.daysToFull} j`;
+  <div id="clock">--:--</div>
+  <ul id="list"><li>Chargement du briefing...</li></ul>
+<script src="shared.js"></script>
+<script>
+function tickClock() {
+  const n = new Date();
+  document.getElementById("clock").textContent = n.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+}
+async function loadBriefing() {
+  const m = await fetchMeteo();
+  const cur = m.current;
+  const h = m.hourly;
+  const todayStr = new Date().toISOString().slice(0,10);
+
+  let rainMatin = false, rainAprem = false, rainJour = false;
+  h.time.forEach((ts, i) => {
+    if (!ts.startsWith(todayStr)) return;
+    const hr = Number(ts.slice(11,13));
+    const p = h.precipitation[i] > 0.1 || h.precipitation_probability[i] >= 50;
+    if (p) {
+      rainJour = true;
+      if (hr >= 7 && hr <= 8) rainMatin = true;
+      if (hr >= 14 && hr <= 17) rainAprem = true;
     }
-    async function loadData() {
-      tickClock(); await checkOverlayBanner();
-      const air = await fetchAirSeries("-30m");
-      const last = {}; air.forEach(r => last[r.f] = r.v);
-      document.getElementById("airTxt").textContent = `CO2 ${Math.round(last.co2||0)} ppm • ${(last.temperature||0).toFixed(1)}°C • ${Math.round(last.humidity||0)}%`;
-      const met = await fetchMeteo36h();
-      const h = met.hourly;
-      const tMax = Math.max(...h.temperature_2m.slice(0,24));
-      const vet = tMax <= 10 ? "Manteau chaud + écharpe" : tMax <= 16 ? "Veste / blouson" : "Tenue légère";
-      document.getElementById("clothTxt").textContent = `Max ${Math.round(tMax)}°C — ${vet}`;
-      let pluie = 0, proba = 0;
-      h.time.slice(0,36).forEach((iso,i)=>{
-        const hr = new Date(iso).getHours();
-        if ([7,8,14,15,16,17].includes(hr)) { pluie += h.precipitation[i]||0; proba = Math.max(proba, h.precipitation_probability[i]||0); }
-      });
-      document.getElementById("rainTxt").textContent = (pluie>=0.5||proba>=50) ? `Oui (${pluie.toFixed(1)} mm, max ${proba}%)` : "Non, trajets au sec";
-    }
-    loadData(); setInterval(loadData, 15000);
-  </script>
+  });
+
+  let pluieTxt = "Pas de pluie prévue aujourd'hui.";
+  if (rainMatin || rainAprem) {
+    pluieTxt = "Il va pleuvoir sur vos trajets (" + [rainMatin?"7h-8h":"", rainAprem?"14h-17h":""].filter(Boolean).join(" et ") + ") : prenez un parapluie !";
+  } else if (rainJour) {
+    pluieTxt = "Quelques averses possibles dans la journée : un parapluie est conseillé.";
+  }
+
+  const moon = moonInfo();
+  const ev = nextEvent();
+  const evTxt = ev.days === 0 ? `Aujourd'hui, c'est ${ev.label} !` : `Dans ${ev.days} jour${ev.days>1?"s":""}, c'est ${ev.label}.`;
+
+  const items = [
+    `Il fait ${Math.round(cur.temperature_2m)}°C dehors avec une humidité de ${Math.round(cur.relative_humidity_2m)}%.`,
+    `Le ressenti est de ${Math.round(cur.apparent_temperature)}°C : ${conseilTenue(cur.apparent_temperature)}`,
+    pluieTxt,
+    `Aujourd'hui, c'est la fête des ${getSaint()}.`,
+    `Phase lunaire : ${moon.phase} (prochaine pleine lune dans ${moon.daysToFull} jour${moon.daysToFull>1?"s":""}).`,
+    evTxt
+  ];
+
+  const ul = document.getElementById("list");
+  ul.innerHTML = items.map(t => `<li>${t}</li>`).join("") + `<li class="mot">${randomMotDoux()}</li>`;
+}
+tickClock(); setInterval(tickClock, 1000);
+loadBriefing(); setInterval(loadBriefing, 300000);
+checkOverlayBanner(); setInterval(checkOverlayBanner, 10000);
+</script>
 </body>
 </html>

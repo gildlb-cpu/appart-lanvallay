@@ -4,94 +4,198 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Pilotage Appart</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
-    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px}
-    .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:14px;margin-bottom:12px}
+    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
+    .tabs{display:flex;gap:6px;margin-bottom:12px}
+    .tab{flex:1;padding:10px;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#8b949e;font-weight:600;cursor:pointer}
+    .tab.active{background:#1f6feb;color:#fff;border-color:#1f6feb}
+    .panel{display:none}.panel.active{display:block}
+    .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:12px;margin-bottom:10px}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    button,input{width:100%;padding:10px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#fff;font-size:15px}
+    button,input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#fff;font-size:15px;box-sizing:border-box}
     button.primary{background:#1f6feb;border:none;font-weight:600}
     button.warn{background:#9e2a2b;border:none;font-weight:600}
     .days{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
     .days label{background:#21262d;padding:6px 10px;border-radius:8px;font-size:13px}
-    .kpi{font-size:22px;font-weight:700}
+    .kpi{font-size:20px;font-weight:700}
     #status{margin-top:8px;font-size:13px;color:#58a6ff;min-height:18px}
+    canvas{max-height:190px}
   </style>
 </head>
 <body>
-  <div class="card">
-    <div>Appartement — Direct</div>
-    <div class="grid" style="margin-top:8px">
-      <div>CO2 : <span id="co2" class="kpi">--</span> ppm</div>
-      <div>Temp / Hum : <span id="th" class="kpi">--</span></div>
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('pilotage',this)">Pilotage</button>
+    <button class="tab" onclick="showTab('courbes',this)">Courbes</button>
+    <button class="tab" onclick="showTab('meteo',this)">Météo 48h</button>
+  </div>
+
+  <div id="pilotage" class="panel active">
+    <div class="card">
+      <div>Appartement — Direct</div>
+      <div class="grid" style="margin-top:8px">
+        <div>CO2 : <span id="co2" class="kpi">--</span> ppm</div>
+        <div>Temp / Hum : <span id="th" class="kpi">--</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div>Interfaces tablette</div>
+      <div class="grid" style="margin-top:8px">
+        <button class="primary" onclick="trigger('briefing')">Briefing filles (30 min)</button>
+        <button onclick="trigger('station')">Station météo</button>
+        <button class="warn" onclick="trigger('alerte')">Alerte CO2</button>
+        <button onclick="window.open('briefing.html','_blank')">Aperçu briefing</button>
+      </div>
+      <div id="status"></div>
+    </div>
+    <div class="card">
+      <div>Message 2 minutes sur tablette</div>
+      <input id="msg" placeholder="Ex. : N'oubliez pas les baskets !" style="margin:8px 0">
+      <button class="primary" onclick="sendMsg()">Envoyer (120 s)</button>
+    </div>
+    <div class="card">
+      <div>Planification quotidienne briefing</div>
+      <div class="days" id="daysBox">
+        <label><input type="checkbox" value="1" checked> Lun</label>
+        <label><input type="checkbox" value="2" checked> Mar</label>
+        <label><input type="checkbox" value="3" checked> Mer</label>
+        <label><input type="checkbox" value="4" checked> Jeu</label>
+        <label><input type="checkbox" value="5" checked> Ven</label>
+        <label><input type="checkbox" value="6"> Sam</label>
+        <label><input type="checkbox" value="0"> Dim</label>
+      </div>
+      <div class="grid">
+        <input id="time" type="time" value="07:35">
+        <button class="primary" onclick="saveSchedule()">Enregistrer</button>
+      </div>
     </div>
   </div>
-  <div class="card">
-    <div>Interfaces tablette (déclenchement immédiat)</div>
-    <div class="grid" style="margin-top:8px">
-      <button class="primary" onclick="trigger('briefing')">Briefing filles</button>
-      <button onclick="trigger('station')">Station météo</button>
-      <button class="warn" onclick="trigger('alerte')">Alerte CO2</button>
-      <button onclick="openLocal('briefing.html')">Aperçu briefing</button>
-    </div>
-    <div id="status"></div>
+
+  <div id="courbes" class="panel">
+    <div class="card"><div>CO2 (ppm)</div><canvas id="cCo2"></canvas></div>
+    <div class="card"><div>Températures Int / Ext (°C)</div><canvas id="cTemp"></canvas></div>
+    <div class="card"><div>Hygrométrie Int / Ext (%)</div><canvas id="cHum"></canvas></div>
+    <div class="card"><div>Présence & Appareils Wi-Fi (hors permanents)</div><canvas id="cWifi"></canvas></div>
+    <div class="card"><div>Capteur Lux</div><canvas id="cLux"></canvas></div>
   </div>
-  <div class="card">
-    <div>Message 2 minutes sur tablette</div>
-    <input id="msg" placeholder="Ex. : N'oubliez pas les baskets !" style="margin:8px 0">
-    <button class="primary" onclick="sendMsg()">Envoyer (120 s)</button>
-  </div>
-  <div class="card">
-    <div>Planification quotidienne briefing</div>
-    <div class="days" id="daysBox">
-      <label><input type="checkbox" value="1" checked> Lun</label>
-      <label><input type="checkbox" value="2" checked> Mar</label>
-      <label><input type="checkbox" value="3" checked> Mer</label>
-      <label><input type="checkbox" value="4" checked> Jeu</label>
-      <label><input type="checkbox" value="5" checked> Ven</label>
-      <label><input type="checkbox" value="6"> Sam</label>
-      <label><input type="checkbox" value="0"> Dim</label>
+
+  <div id="meteo" class="panel">
+    <div class="card">
+      <div>Ville bretonne</div>
+      <select id="citySel" style="margin-top:8px" onchange="loadMeteoTab()"></select>
     </div>
-    <div class="grid">
-      <input id="time" type="time" value="07:35">
-      <button class="primary" onclick="saveSchedule()">Enregistrer</button>
-    </div>
+    <div class="card"><div>Pluie prévue (mm et %) — 48h</div><canvas id="cPluie48"></canvas></div>
+    <div class="card"><div>Ensoleillement prévu (min/h) — 48h</div><canvas id="cSoleil48"></canvas></div>
   </div>
+
 <script src="shared.js"></script>
 <script>
+const charts = {};
+function showTab(id, btn) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  btn.classList.add("active");
+  if (id === "courbes") loadCourbes();
+  if (id === "meteo") loadMeteoTab();
+}
 function setStatus(txt) { document.getElementById("status").textContent = txt; }
 async function postGas(payload) {
   setStatus("Envoi en cours...");
   try {
     await fetch(GAS_URL, { method:"POST", mode:"no-cors", body:JSON.stringify(payload) });
     setStatus("Envoyé : " + (payload.mode || payload.action));
-  } catch (e) {
-    setStatus("Erreur réseau : " + e.message);
-  }
+  } catch (e) { setStatus("Erreur réseau : " + e.message); }
 }
 async function trigger(mode, text="") {
-  await postGas({ action:"trigger", mode, text, ttlSec: mode==="message"?120:900 });
+  const ttlSec = mode === "message" ? 120 : (mode === "briefing" ? 1800 : 900);
+  await postGas({ action:"trigger", mode, text, ttlSec });
 }
 function sendMsg() { const t = document.getElementById("msg").value.trim(); if (t) trigger("message", t); }
-function openLocal(page) { window.open(page, "_blank"); }
 async function saveSchedule() {
   const [h,m] = document.getElementById("time").value.split(":").map(Number);
   const days = [...document.querySelectorAll("#daysBox input:checked")].map(i=>i.value).join("");
   await postGas({ action:"set_schedule", enabled:true, days, hour:h, minute:m });
 }
-async function refreshKpi() {
-  const flux = `from(bucket:"SCD41_Data") |> range(start:-30m) |> filter(fn:(r)=>r._measurement=="air_quality") |> last()`;
-  const r = await fetch(INFLUX_URL, { method:"POST", headers:{ Authorization:"Token "+INFLUX_TOKEN, "Content-Type":"application/vnd.flux" }, body:flux });
-  const txt = await r.text();
-  const map = {};
-  txt.split(/\r?\n/).forEach(l => {
-    if (!l || l.startsWith("#") || l.startsWith(",result")) return;
-    const c = l.split(",");
-    map[c[c.length-2]] = c[c.length-3];
+
+function makeChart(id, labels, datasets) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), {
+    type: "line",
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#e6edf3", boxWidth: 10 } } },
+      scales: { x: { ticks: { color: "#8b949e", maxTicksLimit: 8 } }, y: { ticks: { color: "#8b949e" } } }
+    }
   });
-  if (map.co2) document.getElementById("co2").textContent = Math.round(map.co2);
-  if (map.temperature && map.humidity) document.getElementById("th").textContent = `${Number(map.temperature).toFixed(1)}° / ${Math.round(map.humidity)}%`;
 }
-refreshKpi(); setInterval(refreshKpi, 15000);
+
+const fmtT = iso => iso ? iso.slice(11,16) : "";
+
+async function refreshKpi() {
+  const d = await fetchInfluxAll("-30m");
+  const co2 = lastVal(pickField(d, ["co2"]));
+  const t = lastVal(pickField(d, ["temperature","temp_int"]));
+  const h = lastVal(pickField(d, ["humidity","hum_int"]));
+  if (co2 !== null) document.getElementById("co2").textContent = Math.round(co2);
+  if (t !== null && h !== null) document.getElementById("th").textContent = `${t.toFixed(1)}° / ${Math.round(h)}%`;
+}
+
+async function loadCourbes() {
+  const d = await fetchInfluxAll("-12h");
+  const co2 = pickField(d, ["co2"]);
+  const tInt = pickField(d, ["temperature","temp_int"]);
+  const tExt = pickField(d, ["temp_ext","temperature_ext"]);
+  const hInt = pickField(d, ["humidity","hum_int"]);
+  const hExt = pickField(d, ["hum_ext","humidity_ext"]);
+  const pres = pickField(d, ["presence","motion","pir"]);
+  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi"]);
+  const lux = pickField(d, ["lux","luminosity","light"]);
+
+  makeChart("cCo2", co2.map(p=>fmtT(p.t)), [{ label:"CO2", data:co2.map(p=>p.v), borderColor:"#f85149", tension:0.25 }]);
+  makeChart("cTemp", tInt.map(p=>fmtT(p.t)), [
+    { label:"Temp Int", data:tInt.map(p=>p.v), borderColor:"#58a6ff", tension:0.25 },
+    { label:"Temp Ext", data:tExt.map(p=>p.v), borderColor:"#f0883e", tension:0.25 }
+  ]);
+  makeChart("cHum", hInt.map(p=>fmtT(p.t)), [
+    { label:"Hygro Int", data:hInt.map(p=>p.v), borderColor:"#3fb950", tension:0.25 },
+    { label:"Hygro Ext", data:hExt.map(p=>p.v), borderColor:"#a371f7", tension:0.25 }
+  ]);
+  makeChart("cWifi", (wifi.length?wifi:pres).map(p=>fmtT(p.t)), [
+    { label:"Appareils Wi-Fi (hors perm.)", data:wifi.map(p=>p.v), borderColor:"#d29922", stepped:true },
+    { label:"Présence", data:pres.map(p=>p.v), borderColor:"#56d364", stepped:true }
+  ]);
+  makeChart("cLux", lux.map(p=>fmtT(p.t)), [{ label:"Lux", data:lux.map(p=>p.v), borderColor:"#ffd33d", tension:0.25 }]);
+}
+
+function initCities() {
+  const sel = document.getElementById("citySel");
+  VILLES_BRETONNES.forEach((v, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = v.nom;
+    sel.appendChild(o);
+  });
+}
+
+async function loadMeteoTab() {
+  const v = VILLES_BRETONNES[Number(document.getElementById("citySel").value || 0)];
+  const m = await fetchMeteo(v.lat, v.lon);
+  const h = m.hourly;
+  const labels = h.time.map(t => t.slice(8,10)+"/"+t.slice(5,7)+" "+t.slice(11,13)+"h");
+  makeChart("cPluie48", labels, [
+    { label:"Pluie (mm)", data:h.precipitation, borderColor:"#58a6ff", backgroundColor:"#58a6ff44", fill:true },
+    { label:"Probabilité (%)", data:h.precipitation_probability, borderColor:"#a371f7", borderDash:[4,4] }
+  ]);
+  makeChart("cSoleil48", labels, [
+    { label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true }
+  ]);
+}
+
+initCities();
+refreshKpi();
+setInterval(refreshKpi, 15000);
 </script>
 </body>
 </html>
