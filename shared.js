@@ -116,27 +116,31 @@ function conseilVentilation(co2, tInt, tExt, hInt, hExt) {
 function parseFluxCsv(txt) {
   const byField = {};
   let header = null;
-  txt.split(/\r?\n/).forEach(line => {
+  let idxTime = -1, idxVal = -1, idxField = -1;
+
+  txt.split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
     if (!line || line.startsWith("#")) return;
     const cols = line.split(",");
     if (cols[1] === "result" && cols[2] === "table") {
       header = cols;
+      idxTime = header.indexOf("_time");
+      idxVal = header.indexOf("_value");
+      idxField = header.indexOf("_field");
       return;
     }
-    if (!header) return;
-    const idxTime = header.indexOf("_time");
-    const idxVal = header.indexOf("_value");
-    const idxField = header.indexOf("_field");
-    if (idxTime < 0 || idxVal < 0 || idxField < 0) return;
-    const t = cols[idxTime];
-    const f = cols[idxField];
-    const v = Number(cols[idxVal]);
-    if (!t || !f || Number.isNaN(v)) return;
+    if (!header || idxTime < 0 || idxVal < 0 || idxField < 0) return;
+
+    const t = (cols[idxTime] || "").trim();
+    const f = (cols[idxField] || "").trim();
+    const v = Number((cols[idxVal] || "").trim());
     const ms = Date.parse(t);
-    if (Number.isNaN(ms)) return;
+    if (!f || !Number.isFinite(ms) || !Number.isFinite(v)) return;
+
     if (!byField[f]) byField[f] = [];
     byField[f].push({ t, ms, v });
   });
+
   Object.keys(byField).forEach(k => byField[k].sort((a, b) => a.ms - b.ms));
   console.log("Influx fields:", Object.keys(byField));
   return byField;
@@ -200,3 +204,4 @@ async function checkOverlayBanner() {
     }
   } catch (_) {}
 }
+
