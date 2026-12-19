@@ -118,8 +118,28 @@ async function saveSchedule() {
   await postGas({ action:"set_schedule", enabled:true, days, hour:h, minute:m });
 }
 
-function makeChart(id, labels, datasets) {
+const fmtHM = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+function toXY(arr) { return arr.map(p => ({ x: p.ms, y: p.v })); }
+
+function makeXyChart(id, seriesList, extraScales = {}) {
   if (charts[id]) charts[id].destroy();
+  const allMs = [...new Set(seriesList.flatMap(s => s.data.map(p => p.ms)))].sort((a,b)=>a-b);
+  const labels = allMs.map(fmtHM);
+  const datasets = seriesList.map(s => {
+    const map = new Map(s.data.map(p => [p.ms, p.v]));
+    return {
+      label: s.label,
+      data: allMs.map(ms => map.has(ms) ? map.get(ms) : null),
+      spanGaps: true,
+      borderColor: s.color,
+      backgroundColor: s.bg || "transparent",
+      fill: !!s.bg,
+      stepped: !!s.stepped,
+      borderDash: s.dash || [],
+      tension: 0.25,
+      yAxisID: s.yAxisID || "y"
+    };
+  });
   charts[id] = new Chart(document.getElementById(id), {
     type: "line",
     data: { labels, datasets },
@@ -127,12 +147,13 @@ function makeChart(id, labels, datasets) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: { legend: { labels: { color: "#e6edf3", boxWidth: 10 } } },
-      scales: { x: { ticks: { color: "#8b949e", maxTicksLimit: 8 } }, y: { ticks: { color: "#8b949e" } } }
+      scales: Object.assign({
+        x: { ticks: { color: "#8b949e", maxTicksLimit: 7 } },
+        y: { ticks: { color: "#8b949e" } }
+      }, extraScales)
     }
   });
 }
-
-const fmtT = iso => iso ? iso.slice(11,16) : "";
 
 async function refreshKpi() {
   const d = await fetchInfluxAll("-30m");
@@ -147,27 +168,27 @@ async function loadCourbes() {
   const d = await fetchInfluxAll("-12h");
   const co2 = pickField(d, ["co2"]);
   const tInt = pickField(d, ["temperature","temp_int"]);
-  const tExt = pickField(d, ["temp_ext","temperature_ext"]);
+  const tExt = pickField(d, ["temp_ext","temperature_ext","temp"]);
   const hInt = pickField(d, ["humidity","hum_int"]);
-  const hExt = pickField(d, ["hum_ext","humidity_ext"]);
+  const hExt = pickField(d, ["hum_ext","humidity_ext","hum"]);
   const pres = pickField(d, ["presence","motion","pir"]);
-  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi"]);
-  const lux = pickField(d, ["lux","luminosity","light"]);
+  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi","wifi"]);
+  const lux = pickField(d, ["lux","luminosity","light","illuminance"]);
 
-  makeChart("cCo2", co2.map(p=>fmtT(p.t)), [{ label:"CO2", data:co2.map(p=>p.v), borderColor:"#f85149", tension:0.25 }]);
-  makeChart("cTemp", tInt.map(p=>fmtT(p.t)), [
-    { label:"Temp Int", data:tInt.map(p=>p.v), borderColor:"#58a6ff", tension:0.25 },
-    { label:"Temp Ext", data:tExt.map(p=>p.v), borderColor:"#f0883e", tension:0.25 }
+  makeXyChart("cCo2", [{ label:"CO2", data:co2, color:"#f85149" }]);
+  makeXyChart("cTemp", [
+    { label:"Temp Int", data:tInt, color:"#58a6ff" },
+    { label:"Temp Ext", data:tExt, color:"#f0883e" }
   ]);
-  makeChart("cHum", hInt.map(p=>fmtT(p.t)), [
-    { label:"Hygro Int", data:hInt.map(p=>p.v), borderColor:"#3fb950", tension:0.25 },
-    { label:"Hygro Ext", data:hExt.map(p=>p.v), borderColor:"#a371f7", tension:0.25 }
+  makeXyChart("cHum", [
+    { label:"Hygro Int", data:hInt, color:"#3fb950" },
+    { label:"Hygro Ext", data:hExt, color:"#a371f7" }
   ]);
-  makeChart("cWifi", (wifi.length?wifi:pres).map(p=>fmtT(p.t)), [
-    { label:"Appareils Wi-Fi (hors perm.)", data:wifi.map(p=>p.v), borderColor:"#d29922", stepped:true },
-    { label:"Présence", data:pres.map(p=>p.v), borderColor:"#56d364", stepped:true }
+  makeXyChart("cWifi", [
+    { label:"Appareils Wi-Fi (hors perm.)", data:wifi, color:"#d29922", stepped:true },
+    { label:"Présence", data:pres, color:"#56d364", stepped:true }
   ]);
-  makeChart("cLux", lux.map(p=>fmtT(p.t)), [{ label:"Lux", data:lux.map(p=>p.v), borderColor:"#ffd33d", tension:0.25 }]);
+  makeXyChart("cLux", [{ label:"Lux", data:lux, color:"#ffd33d" }]);
 }
 
 function initCities() {
@@ -184,13 +205,35 @@ async function loadMeteoTab() {
   const m = await fetchMeteo(v.lat, v.lon);
   const h = m.hourly;
   const labels = h.time.map(t => t.slice(8,10)+"/"+t.slice(5,7)+" "+t.slice(11,13)+"h");
-  makeChart("cPluie48", labels, [
-    { label:"Pluie (mm)", data:h.precipitation, borderColor:"#58a6ff", backgroundColor:"#58a6ff44", fill:true },
-    { label:"Probabilité (%)", data:h.precipitation_probability, borderColor:"#a371f7", borderDash:[4,4] }
-  ]);
-  makeChart("cSoleil48", labels, [
-    { label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true }
-  ]);
+  if (charts.cPluie48) charts.cPluie48.destroy();
+  charts.cPluie48 = new Chart(document.getElementById("cPluie48"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        { label:"Pluie (mm)", data:h.precipitation, borderColor:"#58a6ff", backgroundColor:"#58a6ff44", fill:true, yAxisID:"y" },
+        { label:"Probabilité (%)", data:h.precipitation_probability, borderColor:"#a371f7", borderDash:[4,4], yAxisID:"y1" }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
+      scales:{
+        x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } },
+        y:{ position:"left", ticks:{ color:"#58a6ff" } },
+        y1:{ position:"right", min:0, max:100, grid:{ drawOnChartArea:false }, ticks:{ color:"#a371f7" } }
+      }
+    }
+  });
+  if (charts.cSoleil48) charts.cSoleil48.destroy();
+  charts.cSoleil48 = new Chart(document.getElementById("cSoleil48"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{ label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } }, scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } } }
+  });
 }
 
 initCities();

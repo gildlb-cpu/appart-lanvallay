@@ -113,6 +113,35 @@ function conseilVentilation(co2, tInt, tExt, hInt, hExt) {
   return "Ventilation courte (5-10 min) si besoin.";
 }
 
+function parseFluxCsv(txt) {
+  const byField = {};
+  let header = null;
+  txt.split(/\r?\n/).forEach(line => {
+    if (!line || line.startsWith("#")) return;
+    const cols = line.split(",");
+    if (cols[1] === "result" && cols[2] === "table") {
+      header = cols;
+      return;
+    }
+    if (!header) return;
+    const idxTime = header.indexOf("_time");
+    const idxVal = header.indexOf("_value");
+    const idxField = header.indexOf("_field");
+    if (idxTime < 0 || idxVal < 0 || idxField < 0) return;
+    const t = cols[idxTime];
+    const f = cols[idxField];
+    const v = Number(cols[idxVal]);
+    if (!t || !f || Number.isNaN(v)) return;
+    const ms = Date.parse(t);
+    if (Number.isNaN(ms)) return;
+    if (!byField[f]) byField[f] = [];
+    byField[f].push({ t, ms, v });
+  });
+  Object.keys(byField).forEach(k => byField[k].sort((a, b) => a.ms - b.ms));
+  console.log("Influx fields:", Object.keys(byField));
+  return byField;
+}
+
 async function fetchInfluxAll(range = "-12h") {
   const flux = `from(bucket:"SCD41_Data") |> range(start:${range})`;
   const r = await fetch(INFLUX_URL, {
@@ -120,24 +149,17 @@ async function fetchInfluxAll(range = "-12h") {
     headers: { Authorization: "Token " + INFLUX_TOKEN, "Content-Type": "application/vnd.flux" },
     body: flux
   });
-  const txt = await r.text();
-  const byField = {};
-  txt.split(/\r?\n/).forEach(l => {
-    if (!l || l.startsWith("#") || l.startsWith(",result")) return;
-    const c = l.split(",");
-    const f = c[c.length - 2];
-    const v = Number(c[c.length - 3]);
-    const t = c[c.length - 5];
-    if (!f || Number.isNaN(v)) return;
-    if (!byField[f]) byField[f] = [];
-    byField[f].push({ t, v });
-  });
-  return byField;
+  return parseFluxCsv(await r.text());
 }
 
 function pickField(data, candidates) {
   for (const k of candidates) {
     if (data[k] && data[k].length) return data[k];
+  }
+  const keys = Object.keys(data);
+  for (const cand of candidates) {
+    const found = keys.find(k => k.toLowerCase().includes(cand.toLowerCase()));
+    if (found && data[found].length) return data[found];
   }
   return [];
 }

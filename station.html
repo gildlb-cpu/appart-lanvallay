@@ -39,31 +39,50 @@
 <script src="shared.js"></script>
 <script>
 const ch = {};
-function draw(id, labels, datasets) {
+const fmtHM = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+
+function drawAligned(id, seriesList, extraScales = {}) {
   if (ch[id]) ch[id].destroy();
+  const allMs = [...new Set(seriesList.flatMap(s => s.data.map(p => p.ms)))].sort((a,b)=>a-b);
+  const labels = allMs.map(fmtHM);
+  const datasets = seriesList.map(s => {
+    const map = new Map(s.data.map(p => [p.ms, p.v]));
+    return {
+      label: s.label,
+      data: allMs.map(ms => map.has(ms) ? map.get(ms) : null),
+      spanGaps: true,
+      borderColor: s.color,
+      stepped: !!s.stepped,
+      borderDash: s.dash || [],
+      tension: 0.25,
+      yAxisID: s.yAxisID || "y"
+    };
+  });
   ch[id] = new Chart(document.getElementById(id), {
     type: "line",
     data: { labels, datasets },
     options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: "#e6edf3", boxWidth: 8, font: { size: 10 } } } },
-      scales: { x: { ticks: { color: "#8b949e", maxTicksLimit: 6, font: { size: 9 } } }, y: { ticks: { color: "#8b949e", font: { size: 9 } } } }
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:8, font:{ size:10 } } } },
+      scales: Object.assign({
+        x:{ ticks:{ color:"#8b949e", maxTicksLimit:6, font:{ size:9 } } },
+        y:{ ticks:{ color:"#8b949e", font:{ size:9 } } }
+      }, extraScales)
     }
   });
 }
-const fmt = iso => iso ? iso.slice(11,16) : "";
 
 async function refreshStation() {
   const [d, m] = await Promise.all([fetchInfluxAll("-12h"), fetchMeteo()]);
   const co2 = pickField(d, ["co2"]);
   const tInt = pickField(d, ["temperature","temp_int"]);
-  const tExt = pickField(d, ["temp_ext","temperature_ext"]);
+  const tExt = pickField(d, ["temp_ext","temperature_ext","temp"]);
   const hInt = pickField(d, ["humidity","hum_int"]);
-  const hExt = pickField(d, ["hum_ext","humidity_ext"]);
-  const lux = pickField(d, ["lux","luminosity","light"]);
+  const hExt = pickField(d, ["hum_ext","humidity_ext","hum"]);
+  const lux = pickField(d, ["lux","luminosity","light","illuminance"]);
   const pluieMes = pickField(d, ["pluie_mm","rain","precipitation"]);
   const pres = pickField(d, ["presence","motion","pir"]);
-  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi"]);
+  const wifi = pickField(d, ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi","wifi"]);
 
   const vCo2 = lastVal(co2), vTi = lastVal(tInt), vTe = lastVal(tExt) ?? m.current.temperature_2m;
   const vHi = lastVal(hInt), vHe = lastVal(hExt) ?? m.current.relative_humidity_2m;
@@ -75,30 +94,29 @@ async function refreshStation() {
   document.getElementById("kWifi").textContent = `${vPres!==null?(vPres>0?"Oui":"Non"):"--"} / ${vWifi!==null?Math.round(vWifi):"--"}`;
   document.getElementById("ventTxt").textContent = "Préco ventilation : " + conseilVentilation(vCo2||0, vTi, vTe, vHi, vHe);
 
-  const sunPrev = m.hourly.sunshine_duration.slice(0,12).map(s=>Math.round(s/60));
-  const rainPrev = m.hourly.precipitation.slice(0,12);
-  const hLabels = m.hourly.time.slice(0,12).map(t=>t.slice(11,13)+"h");
+  const sunPrev = m.hourly.time.slice(0,12).map((iso, i) => ({ ms: Date.parse(iso), v: Math.round(m.hourly.sunshine_duration[i]/60) }));
+  const rainPrev = m.hourly.time.slice(0,12).map((iso, i) => ({ ms: Date.parse(iso), v: m.hourly.precipitation[i] }));
 
-  draw("sLuxSun", lux.length ? lux.map(p=>fmt(p.t)) : hLabels, [
-    { label:"Lux mesuré", data:lux.map(p=>p.v), borderColor:"#ffd33d" },
-    { label:"Soleil prévu (min/h)", data:sunPrev, borderColor:"#f0883e", borderDash:[4,4] }
+  drawAligned("sLuxSun", [
+    { label:"Lux mesuré", data:lux, color:"#ffd33d" },
+    { label:"Soleil prévu (min/h)", data:sunPrev, color:"#f0883e", dash:[4,4] }
   ]);
-  draw("sRain", pluieMes.length ? pluieMes.map(p=>fmt(p.t)) : hLabels, [
-    { label:"Pluie mesurée", data:pluieMes.map(p=>p.v), borderColor:"#58a6ff" },
-    { label:"Pluie prévue (mm)", data:rainPrev, borderColor:"#a371f7", borderDash:[4,4] }
+  drawAligned("sRain", [
+    { label:"Pluie mesurée", data:pluieMes, color:"#58a6ff" },
+    { label:"Pluie prévue (mm)", data:rainPrev, color:"#a371f7", dash:[4,4] }
   ]);
-  draw("sCo2", co2.map(p=>fmt(p.t)), [{ label:"CO2", data:co2.map(p=>p.v), borderColor:"#f85149" }]);
-  draw("sTemp", tInt.map(p=>fmt(p.t)), [
-    { label:"Int", data:tInt.map(p=>p.v), borderColor:"#58a6ff" },
-    { label:"Ext", data:tExt.map(p=>p.v), borderColor:"#f0883e" }
+  drawAligned("sCo2", [{ label:"CO2", data:co2, color:"#f85149" }]);
+  drawAligned("sTemp", [
+    { label:"Int", data:tInt, color:"#58a6ff" },
+    { label:"Ext", data:tExt, color:"#f0883e" }
   ]);
-  draw("sHum", hInt.map(p=>fmt(p.t)), [
-    { label:"Int", data:hInt.map(p=>p.v), borderColor:"#3fb950" },
-    { label:"Ext", data:hExt.map(p=>p.v), borderColor:"#a371f7" }
+  drawAligned("sHum", [
+    { label:"Int", data:hInt, color:"#3fb950" },
+    { label:"Ext", data:hExt, color:"#a371f7" }
   ]);
-  draw("sWifi", (wifi.length?wifi:pres).map(p=>fmt(p.t)), [
-    { label:"Wi-Fi", data:wifi.map(p=>p.v), borderColor:"#d29922", stepped:true },
-    { label:"Présence", data:pres.map(p=>p.v), borderColor:"#56d364", stepped:true }
+  drawAligned("sWifi", [
+    { label:"Wi-Fi", data:wifi, color:"#d29922", stepped:true },
+    { label:"Présence", data:pres, color:"#56d364", stepped:true }
   ]);
 }
 refreshStation(); setInterval(refreshStation, 60000);
