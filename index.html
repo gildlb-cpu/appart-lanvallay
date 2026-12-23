@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Pilotage Appart</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>`r`n  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
   <style>
     body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
     .tabs{display:flex;gap:6px;margin-bottom:12px}
@@ -79,11 +80,23 @@
     </div>
   </div>
 
-  <div id="courbes" class="panel">`r`n    <div class="card"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>Historique</span><select id="rangeSel" style="width:auto" onchange="loadCourbes()"><option value="-12h">12 h</option><option value="-24h">24 h</option><option value="-72h">3 jours</option><option value="-7d">7 jours</option></select><button type="button" style="width:auto;padding:6px 12px" onclick="resetZoomAll()">Reset zoom</button></div></div>
+  <div id="courbes" class="panel">
+    <div class="card">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+        <span>Historique</span>
+        <select id="rangeSel" style="width:auto" onchange="loadCourbes()">
+          <option value="-12h">12 h</option>
+          <option value="-24h">24 h</option>
+          <option value="-72h">3 jours</option>
+          <option value="-7d">7 jours</option>
+        </select>
+        <button type="button" style="width:auto;padding:6px 12px" onclick="resetZoomAll()">Reset zoom</button>
+      </div>
+    </div>
     <div class="card"><div>CO2 (ppm)</div><canvas id="cCo2"></canvas></div>
     <div class="card"><div>Températures Int / Ext (°C)</div><canvas id="cTemp"></canvas></div>
     <div class="card"><div>Hygrométrie Int / Ext (%)</div><canvas id="cHum"></canvas></div>
-    <div class="card"><div>Présence & Appareils Wi-Fi (hors permanents)</div><canvas id="cWifi"></canvas></div>
+    <div class="card"><div>Présence &amp; Appareils Wi-Fi (hors permanents)</div><canvas id="cWifi"></canvas></div>
     <div class="card"><div>Capteur Lux</div><canvas id="cLux"></canvas></div>
   </div>
 
@@ -99,13 +112,17 @@
 <script src="shared.js"></script>
 <script>
 const charts = {};
+
 function resetZoomAll() {
-  Object.values(charts).forEach(c => { if (c && typeof c.resetZoom === "function") c.resetZoom(); });
+  Object.values(charts).forEach(c => {
+    if (c && typeof c.resetZoom === "function") c.resetZoom();
+  });
 }
+
 const nowLinePlugin = {
   id: "nowLinePlugin",
   afterDatasetsDraw(chart) {
-    const idx = chart.;
+    const idx = chart.$nowIndex;
     if (idx === undefined || idx < 0) return;
     const { ctx, chartArea, scales } = chart;
     const x = scales.x.getPixelForValue(idx);
@@ -125,6 +142,7 @@ const nowLinePlugin = {
   }
 };
 Chart.register(nowLinePlugin);
+
 function showTab(id, btn) {
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
@@ -152,12 +170,20 @@ async function saveSchedule() {
   await postGas({ action:"set_schedule", enabled:true, days, hour:h, minute:m });
 }
 
-const fmtHM = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+const fmtAxis = (ms, spanMs) => {
+  const d = new Date(ms);
+  if (spanMs > 36 * 3600 * 1000) {
+    return d.toLocaleDateString("fr-FR", { day:"2-digit", month:"2-digit" }) + " " +
+           d.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+  }
+  return d.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+};
 
 function makeXyChart(id, seriesList, extraScales = {}) {
   if (charts[id]) charts[id].destroy();
   const allMs = [...new Set(seriesList.flatMap(s => s.data.map(p => p.ms)))].sort((a,b)=>a-b);
-  const labels = allMs.map(fmtHM);
+  const spanMs = allMs.length > 1 ? (allMs[allMs.length - 1] - allMs[0]) : 0;
+  const labels = allMs.map(ms => fmtAxis(ms, spanMs));
   const datasets = seriesList.map(s => {
     const map = new Map(s.data.map(p => [p.ms, p.v]));
     return {
@@ -182,10 +208,12 @@ function makeXyChart(id, seriesList, extraScales = {}) {
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-      zoom: {
-        pan: { enabled: true, mode: "x" },
-        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
-      }, legend: { labels: { color: "#e6edf3", boxWidth: 10 } } },
+        zoom: {
+          pan: { enabled: true, mode: "x" },
+          zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+        },
+        legend: { labels: { color: "#e6edf3", boxWidth: 10 } }
+      },
       scales: Object.assign({
         x: { ticks: { color: "#8b949e", maxTicksLimit: 7 } },
         y: { ticks: { color: "#8b949e" } }
@@ -259,6 +287,11 @@ async function loadMeteoTab() {
   const m = await fetchMeteo(v.lat, v.lon);
   const h = m.hourly;
   const labels = h.time.map(t => t.slice(8,10)+"/"+t.slice(5,7)+" "+t.slice(11,13)+"h");
+  const zoomOpts = {
+    pan: { enabled: true, mode: "x" },
+    zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+  };
+
   if (charts.cPluie48) charts.cPluie48.destroy();
   charts.cPluie48 = new Chart(document.getElementById("cPluie48"), {
     type: "line",
@@ -271,11 +304,7 @@ async function loadMeteoTab() {
     },
     options: {
       responsive:true, maintainAspectRatio:false,
-      plugins: {
-      zoom: {
-        pan: { enabled: true, mode: "x" },
-        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
-      }, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
+      plugins: { zoom: zoomOpts, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
       scales:{
         x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } },
         y:{ position:"left", ticks:{ color:"#58a6ff" } },
@@ -283,6 +312,7 @@ async function loadMeteoTab() {
       }
     }
   });
+
   if (charts.cSoleil48) charts.cSoleil48.destroy();
   charts.cSoleil48 = new Chart(document.getElementById("cSoleil48"), {
     type: "line",
@@ -290,18 +320,21 @@ async function loadMeteoTab() {
       labels,
       datasets: [{ label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true, pointRadius:0, pointHoverRadius:3 }]
     },
-    options:{ responsive:true, maintainAspectRatio:false, plugins: {
-      zoom: {
-        pan: { enabled: true, mode: "x" },
-        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
-      }, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } }, scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } } }
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins: { zoom: zoomOpts, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
+      scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } }
+    }
   });
 
   const nowMs = Date.now();
   let nowIdx = 0, bestDiff = Infinity;
-  h.time.forEach((t, i) => { const diff = Math.abs(Date.parse(t) - nowMs); if (diff < bestDiff) { bestDiff = diff; nowIdx = i; } });
-  charts.cPluie48. = nowIdx; charts.cPluie48.update("none");
-  charts.cSoleil48. = nowIdx; charts.cSoleil48.update("none");
+  h.time.forEach((t, i) => {
+    const diff = Math.abs(Date.parse(t) - nowMs);
+    if (diff < bestDiff) { bestDiff = diff; nowIdx = i; }
+  });
+  charts.cPluie48.$nowIndex = nowIdx; charts.cPluie48.update("none");
+  charts.cSoleil48.$nowIndex = nowIdx; charts.cSoleil48.update("none");
 }
 
 initCities();
@@ -310,4 +343,3 @@ setInterval(refreshKpi, 15000);
 </script>
 </body>
 </html>
-

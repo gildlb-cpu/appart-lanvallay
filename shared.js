@@ -1,7 +1,5 @@
 ﻿const WIFI_FIELDS = ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi","wifi_clients","clients_wifi","appareils_wifi","wifi"];
 const GAS_URL = "https://script.google.com/macros/s/AKfycbzH2xIGFuHS1rp1OycduNie2VNAJHbct9ETErDUFg0qy3uvC_ectm7KvYX5b6ryPYq3/exec";
-const INFLUX_URL = "https://us-east-1-1.aws.cloud2.influxdata.com/api/v2/query?org=gild.lb%40gmail.com";
-const INFLUX_TOKEN = "umZl55LfDLjRHM0brnmjjtEWKGuAPOryHv-gvVM4CH2V7CjVqefK85216gMcky8ETOhnsmRZv4lhboMfB2UlBA==";
 
 const VILLES_BRETONNES = [
   { nom: "Lanvallay", lat: 48.4555, lon: -2.0375 },
@@ -148,12 +146,8 @@ function parseFluxCsv(txt) {
 }
 
 async function fetchInfluxAll(range = "-12h") {
-  const flux = `from(bucket:"SCD41_Data") |> range(start:${range})`;
-  const r = await fetch(INFLUX_URL, {
-    method: "POST",
-    headers: { Authorization: "Token " + INFLUX_TOKEN, "Content-Type": "application/vnd.flux" },
-    body: flux
-  });
+  const url = `${GAS_URL}?action=history&range=${encodeURIComponent(range)}`;
+  const r = await fetch(url, { cache: "no-store" });
   return parseFluxCsv(await r.text());
 }
 
@@ -205,5 +199,3 @@ async function checkOverlayBanner() {
     }
   } catch (_) {}
 }
-
-
