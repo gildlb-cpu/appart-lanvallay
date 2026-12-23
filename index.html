@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Pilotage Appart</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>`r`n  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
   <style>
     body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
     .tabs{display:flex;gap:6px;margin-bottom:12px}
@@ -79,7 +79,7 @@
     </div>
   </div>
 
-  <div id="courbes" class="panel">
+  <div id="courbes" class="panel">`r`n    <div class="card"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>Historique</span><select id="rangeSel" style="width:auto" onchange="loadCourbes()"><option value="-12h">12 h</option><option value="-24h">24 h</option><option value="-72h">3 jours</option><option value="-7d">7 jours</option></select><button type="button" style="width:auto;padding:6px 12px" onclick="resetZoomAll()">Reset zoom</button></div></div>
     <div class="card"><div>CO2 (ppm)</div><canvas id="cCo2"></canvas></div>
     <div class="card"><div>Températures Int / Ext (°C)</div><canvas id="cTemp"></canvas></div>
     <div class="card"><div>Hygrométrie Int / Ext (%)</div><canvas id="cHum"></canvas></div>
@@ -99,6 +99,32 @@
 <script src="shared.js"></script>
 <script>
 const charts = {};
+function resetZoomAll() {
+  Object.values(charts).forEach(c => { if (c && typeof c.resetZoom === "function") c.resetZoom(); });
+}
+const nowLinePlugin = {
+  id: "nowLinePlugin",
+  afterDatasetsDraw(chart) {
+    const idx = chart.;
+    if (idx === undefined || idx < 0) return;
+    const { ctx, chartArea, scales } = chart;
+    const x = scales.x.getPixelForValue(idx);
+    if (x < chartArea.left || x > chartArea.right) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = "#ff7b72";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.moveTo(x, chartArea.top);
+    ctx.lineTo(x, chartArea.bottom);
+    ctx.stroke();
+    ctx.fillStyle = "#ff7b72";
+    ctx.font = "11px system-ui,sans-serif";
+    ctx.fillText("Maintenant", Math.min(x + 4, chartArea.right - 58), chartArea.top + 12);
+    ctx.restore();
+  }
+};
+Chart.register(nowLinePlugin);
 function showTab(id, btn) {
   document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
@@ -155,7 +181,11 @@ function makeXyChart(id, seriesList, extraScales = {}) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: "#e6edf3", boxWidth: 10 } } },
+      plugins: {
+      zoom: {
+        pan: { enabled: true, mode: "x" },
+        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+      }, legend: { labels: { color: "#e6edf3", boxWidth: 10 } } },
       scales: Object.assign({
         x: { ticks: { color: "#8b949e", maxTicksLimit: 7 } },
         y: { ticks: { color: "#8b949e" } }
@@ -189,7 +219,7 @@ async function refreshKpi() {
 }
 
 async function loadCourbes() {
-  const d = await fetchInfluxAll("-12h");
+  const d = await fetchInfluxAll(document.getElementById("rangeSel")?.value || "-12h");
   const co2 = pickField(d, ["co2"]);
   const tInt = pickField(d, ["temperature","temp_int"]);
   const tExt = pickField(d, ["temp_ext","temperature_ext","temp"]);
@@ -241,7 +271,11 @@ async function loadMeteoTab() {
     },
     options: {
       responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
+      plugins: {
+      zoom: {
+        pan: { enabled: true, mode: "x" },
+        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+      }, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
       scales:{
         x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } },
         y:{ position:"left", ticks:{ color:"#58a6ff" } },
@@ -256,8 +290,18 @@ async function loadMeteoTab() {
       labels,
       datasets: [{ label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true, pointRadius:0, pointHoverRadius:3 }]
     },
-    options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } }, scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } } }
+    options:{ responsive:true, maintainAspectRatio:false, plugins: {
+      zoom: {
+        pan: { enabled: true, mode: "x" },
+        zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+      }, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } }, scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } } }
   });
+
+  const nowMs = Date.now();
+  let nowIdx = 0, bestDiff = Infinity;
+  h.time.forEach((t, i) => { const diff = Math.abs(Date.parse(t) - nowMs); if (diff < bestDiff) { bestDiff = diff; nowIdx = i; } });
+  charts.cPluie48. = nowIdx; charts.cPluie48.update("none");
+  charts.cSoleil48. = nowIdx; charts.cSoleil48.update("none");
 }
 
 initCities();
@@ -266,3 +310,4 @@ setInterval(refreshKpi, 15000);
 </script>
 </body>
 </html>
+
