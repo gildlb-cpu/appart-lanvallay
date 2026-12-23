@@ -133,6 +133,25 @@
         };
       });
     }
+    function alignMultiSeries(seriesList) {
+      const timeSet = new Set();
+      const maps = seriesList.map(function (arr) {
+        const m = new Map();
+        (arr || []).forEach(function (p) {
+          m.set(p.ms, p.v);
+          timeSet.add(p.ms);
+        });
+        return m;
+      });
+      const times = Array.from(timeSet).sort(function (a, b) { return a - b; });
+      const labels = times.map(function (ms) {
+        return new Date(ms).toLocaleString("fr-FR", { day: "2-digit", hour: "2-digit", minute: "2-digit" });
+      });
+      const values = maps.map(function (m) {
+        return times.map(function (ms) { return m.has(ms) ? m.get(ms) : null; });
+      });
+      return { labels: labels, values: values };
+    }
 
     async function refreshPilotage() {
       const errEl = document.getElementById("pErr");
@@ -171,11 +190,11 @@
 
         makeChart("cCo2", { type: "line", data: { labels: co2.map(function (d) { return d.t; }), datasets: [{ label: "CO2", data: co2.map(function (d) { return d.v; }), borderColor: "#f87171", tension: 0.2, pointRadius: 0 }] }, options: zoomOpts() });
 
-        const tLabels = (tInt.length >= tExt.length ? tInt : tExt).map(function (d) { return d.t; });
-        makeChart("cTemp", { type: "line", data: { labels: tLabels, datasets: [{ label: "Temp Int", data: tInt.map(function (d) { return d.v; }), borderColor: "#38bdf8", pointRadius: 0 }, { label: "Temp Ext", data: tExt.map(function (d) { return d.v; }), borderColor: "#fb923c", pointRadius: 0 }] }, options: zoomOpts() });
+        const tAligned = alignMultiSeries([pickField(data, ["temperature"]), pickField(data, ["temp_ext"])]);
+        makeChart("cTemp", { type: "line", data: { labels: tAligned.labels, datasets: [{ label: "Temp Int", data: tAligned.values[0], borderColor: "#38bdf8", pointRadius: 0, spanGaps: true }, { label: "Temp Ext", data: tAligned.values[1], borderColor: "#fb923c", pointRadius: 0, spanGaps: true }] }, options: zoomOpts() });
 
-        const hLabels = (hInt.length >= hExt.length ? hInt : hExt).map(function (d) { return d.t; });
-        makeChart("cHum", { type: "line", data: { labels: hLabels, datasets: [{ label: "Hygro Int", data: hInt.map(function (d) { return d.v; }), borderColor: "#4ade80", pointRadius: 0 }, { label: "Hygro Ext", data: hExt.map(function (d) { return d.v; }), borderColor: "#c084fc", pointRadius: 0 }] }, options: zoomOpts() });
+        const hAligned = alignMultiSeries([pickField(data, ["humidity"]), pickField(data, ["hum_ext"])]);
+        makeChart("cHum", { type: "line", data: { labels: hAligned.labels, datasets: [{ label: "Hygro Int", data: hAligned.values[0], borderColor: "#4ade80", pointRadius: 0, spanGaps: true }, { label: "Hygro Ext", data: hAligned.values[1], borderColor: "#c084fc", pointRadius: 0, spanGaps: true }] }, options: zoomOpts() });
 
         const wLabels = (pres.length >= wifi.length ? pres : wifi).map(function (d) { return d.t; });
         makeChart("cWifi", { type: "line", data: { labels: wLabels, datasets: [{ label: "Présence", data: pres.map(function (d) { return d.v; }), borderColor: "#facc15", pointRadius: 0 }, { label: "Wi-Fi actif", data: wifi.map(function (d) { return d.v; }), borderColor: "#2dd4bf", pointRadius: 0 }] }, options: zoomOpts() });
