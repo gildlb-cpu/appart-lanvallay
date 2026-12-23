@@ -1,4 +1,4 @@
-const GAS_URL = "https://script.google.com/macros/s/AKfycbxTZMPHJU1u_2MuDsPhKy-kD_L4_7im58POY9I34an9w5mVC_vaS7h-0JylfrpwKSM3/exec";
+const GAS_URL = "https://script.google.com/macros/s/AKfycbymkofvvtsf2jZiEq5ggctJOCBx96LJFb_FfQnqq_dJsJCmGuQsvP8qqfdkDZejgiDY/exec";
 
 const VILLES_BRETONNES = [
   { nom: "Lanvallay", lat: 48.4555, lon: -2.0375 },
