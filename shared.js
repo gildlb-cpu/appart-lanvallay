@@ -1,5 +1,6 @@
 ﻿const WIFI_FIELDS = ["wifi_non_permanent","wifi_devices","wifi_count","nb_wifi","wifi_clients","clients_wifi","appareils_wifi","wifi"];
-const GAS_URL = "https://script.google.com/macros/s/AKfycbzH2xIGFuHS1rp1OycduNie2VNAJHbct9ETErDUFg0qy3uvC_ectm7KvYX5b6ryPYq3/exec";
+const GAS_URL = "https://script.google.com/macros/s/AKfycbxTZMPHJU1u_2MuDsPhKy-kD_L4_7im58POY9I34an9w5mVC_vaS7h-0JylfrpwKSM3/exec";
+		
 
 const VILLES_BRETONNES = [
   { nom: "Lanvallay", lat: 48.4555, lon: -2.0375 },
