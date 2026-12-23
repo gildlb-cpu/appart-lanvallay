@@ -1,155 +1,27 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Station Météo</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Station — Lanvallay</title>
+  <script src="./shared.js"></script>
   <style>
-    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
-    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
-    .kpi{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:10px;text-align:center}
-    .kpi .val{font-size:24px;font-weight:700;color:#58a6ff}
-    .kpi .lbl{font-size:12px;color:#8b949e}
-    .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1f6feb22;border:1px solid #1f6feb;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:15px}
-    .badge{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
-    .led{width:11px;height:11px;border-radius:50%;background:#6e7681;display:inline-block}
-    .led.on{background:#3fb950;box-shadow:0 0 8px #3fb950}
-    .led.off{background:#8b949e}
-    .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:8px}
-    .card div{font-size:12px;color:#8b949e;margin-bottom:4px}
-    canvas{max-height:165px}
-    #overlayMsg{position:fixed;inset:0;background:#1f6febee;color:#fff;font-size:48px;font-weight:800;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:99}
+    body { margin:0; font-family:system-ui,sans-serif; background:#0d1117; color:#e6edf3; display:grid; place-items:center; min-height:100vh; }
+    .box { max-width:560px; padding:24px; border:1px solid #30363d; border-radius:12px; background:#161b22; text-align:center; }
+    a { display:inline-block; margin-top:16px; color:#58a6ff; text-decoration:none; }
   </style>
 </head>
 <body>
-  <div id="overlayMsg"></div>
-  <div class="kpis">
-    <div class="kpi"><div class="val" id="kCo2">--</div><div class="lbl">CO2 (ppm)</div></div>
-    <div class="kpi"><div class="val" id="kTemp">--</div><div class="lbl">Temp Int / Ext</div></div>
-    <div class="kpi"><div class="val" id="kHum">--</div><div class="lbl">Hygro Int / Ext</div></div>
-    <div class="kpi"><div class="val" id="kWifi">--</div><div class="lbl">Présence / Wi-Fi</div></div>
+  <div class="box">
+    <h1>Station</h1>
+    <p id="msg">Chargement...</p>
+    <a href="./index.html">Ouvrir le tableau complet</a>
   </div>
-  <div class="topbar">
-    <div id="ventTxt">Préco ventilation : analyse...</div>
-    <div class="badge"><span id="sLed" class="led"></span><span id="sPres">Présence : --</span></div>
-  </div>
-  <div class="charts">
-    <div class="card"><div>Lux mesuré vs Soleil prévu (48h)</div><canvas id="sLuxSun"></canvas></div>
-    <div class="card"><div>Pluie mesurée vs Pluie prévue (48h)</div><canvas id="sRain"></canvas></div>
-    <div class="card"><div>CO2 (ppm)</div><canvas id="sCo2"></canvas></div>
-    <div class="card"><div>Temp Int + Ext prévue (48h)</div><canvas id="sTemp"></canvas></div>
-    <div class="card"><div>Hygro Int / Ext (%)</div><canvas id="sHum"></canvas></div>
-    <div class="card"><div>Présence / Appareils Wi-Fi</div><canvas id="sWifi"></canvas></div>
-  </div>
-<script src="shared.js"></script>
-<script>
-const ch = {};
-const fmtDT = ms => {
-  const d = new Date(ms);
-  return String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0")+" "+String(d.getHours()).padStart(2,"0")+"h";
-};
-const fmtHM = ms => new Date(ms).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
-
-function drawAligned(id, seriesList, labelFn = fmtHM, extraScales = {}) {
-  if (ch[id]) ch[id].destroy();
-  const allMs = [...new Set(seriesList.flatMap(s => s.data.map(p => p.ms)))].sort((a,b)=>a-b);
-  const labels = allMs.map(labelFn);
-  const datasets = seriesList.map(s => {
-    const map = new Map(s.data.map(p => [p.ms, p.v]));
-    return {
-      label: s.label,
-      data: allMs.map(ms => map.has(ms) ? map.get(ms) : null),
-      spanGaps: true,
-      borderColor: s.color,
-      stepped: !!s.stepped,
-      borderDash: s.dash || [],
-      tension: 0.25,
-      pointRadius: 0,
-      pointHoverRadius: 3,
-      yAxisID: s.yAxisID || "y"
-    };
-  });
-  ch[id] = new Chart(document.getElementById(id), {
-    type: "line",
-    data: { labels, datasets },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{ labels:{ color:"#e6edf3", boxWidth:8, font:{ size:10 } } } },
-      scales: Object.assign({
-        x:{ ticks:{ color:"#8b949e", maxTicksLimit:7, font:{ size:9 } } },
-        y:{ ticks:{ color:"#8b949e", font:{ size:9 } } }
-      }, extraScales)
-    }
-  });
-}
-
-function setStationPresence(v) {
-  const led = document.getElementById("sLed");
-  const txt = document.getElementById("sPres");
-  led.classList.remove("on", "off");
-  if (v === null || v === undefined) {
-    txt.textContent = "Présence : inconnu";
-    return;
-  }
-  const present = Number(v) > 0;
-  led.classList.add(present ? "on" : "off");
-  txt.textContent = present ? "Présent" : "Absent";
-}
-
-async function refreshStation() {
-  const [d, m] = await Promise.all([fetchInfluxAll("-12h"), fetchMeteo()]);
-  const co2 = pickField(d, ["co2"]);
-  const tInt = pickField(d, ["temperature","temp_int"]);
-  const tExt = pickField(d, ["temp_ext","temperature_ext","temp"]);
-  const hInt = pickField(d, ["humidity","hum_int"]);
-  const hExt = pickField(d, ["hum_ext","humidity_ext","hum"]);
-  const lux = pickField(d, ["lux","luminosity","light","illuminance"]);
-  const pluieMes = pickField(d, ["pluie_mm","rain","precipitation"]);
-  const pres = pickField(d, ["presence","motion","pir"]);
-  const wifi = pickField(d, typeof WIFI_FIELDS !== "undefined" ? WIFI_FIELDS : ["wifi_non_permanent","wifi_devices","wifi"]);
-
-  const vCo2 = lastVal(co2), vTi = lastVal(tInt), vTe = lastVal(tExt) ?? m.current.temperature_2m;
-  const vHi = lastVal(hInt), vHe = lastVal(hExt) ?? m.current.relative_humidity_2m;
-  const vPres = lastVal(pres), vWifi = lastVal(wifi);
-
-  document.getElementById("kCo2").textContent = vCo2 !== null ? Math.round(vCo2) : "--";
-  document.getElementById("kTemp").textContent = `${vTi!==null?vTi.toFixed(1):"--"}° / ${vTe.toFixed(1)}°`;
-  document.getElementById("kHum").textContent = `${vHi!==null?Math.round(vHi):"--"}% / ${Math.round(vHe)}%`;
-  document.getElementById("kWifi").textContent = `${vPres!==null?(vPres>0?"Oui":"Non"):"--"} / ${vWifi!==null?Math.round(vWifi):"--"}`;
-  document.getElementById("ventTxt").textContent = "Préco ventilation : " + conseilVentilation(vCo2||0, vTi, vTe, vHi, vHe);
-  setStationPresence(vPres);
-
-  const sunPrev48 = m.hourly.time.map((iso, i) => ({ ms: Date.parse(iso), v: Math.round(m.hourly.sunshine_duration[i]/60) }));
-  const rainPrev48 = m.hourly.time.map((iso, i) => ({ ms: Date.parse(iso), v: m.hourly.precipitation[i] }));
-  const tempPrev48 = m.hourly.time.map((iso, i) => ({ ms: Date.parse(iso), v: m.hourly.temperature_2m[i] }));
-
-  drawAligned("sLuxSun", [
-    { label:"Lux mesuré", data:lux, color:"#ffd33d" },
-    { label:"Soleil prévu 48h (min/h)", data:sunPrev48, color:"#f0883e", dash:[4,4] }
-  ], fmtDT);
-  drawAligned("sRain", [
-    { label:"Pluie mesurée", data:pluieMes, color:"#58a6ff" },
-    { label:"Pluie prévue 48h (mm)", data:rainPrev48, color:"#a371f7", dash:[4,4] }
-  ], fmtDT);
-  drawAligned("sCo2", [{ label:"CO2", data:co2, color:"#f85149" }], fmtHM);
-  drawAligned("sTemp", [
-    { label:"Int mesuré", data:tInt, color:"#58a6ff" },
-    { label:"Ext mesuré", data:tExt, color:"#f0883e" },
-    { label:"Ext prévu 48h", data:tempPrev48, color:"#d29922", dash:[4,4] }
-  ], fmtDT);
-  drawAligned("sHum", [
-    { label:"Int", data:hInt, color:"#3fb950" },
-    { label:"Ext", data:hExt, color:"#a371f7" }
-  ], fmtHM);
-  drawAligned("sWifi", [
-    { label:"Wi-Fi", data:wifi, color:"#d29922", stepped:true },
-    { label:"Présence", data:pres, color:"#56d364", stepped:true }
-  ], fmtHM);
-}
-refreshStation(); setInterval(refreshStation, 60000);
-checkOverlayBanner(); setInterval(checkOverlayBanner, 10000);
-</script>
+  <script>
+    fetchSupAppState().then(s => {
+      const st = (s && s.state) || {};
+      document.getElementById("msg").textContent = st.text || Mode actif : ;
+    }).catch(() => {});
+  </script>
 </body>
 </html>

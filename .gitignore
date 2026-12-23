@@ -1,4 +1,6 @@
-﻿*.ino
+*.ino
 secrets.h
 build/
 *.bin
+.DS_Store
+Thumbs.db

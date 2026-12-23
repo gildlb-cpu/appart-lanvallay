@@ -1,72 +1,27 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Briefing Filles</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Briefing — Lanvallay</title>
+  <script src="./shared.js"></script>
   <style>
-    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:24px}
-    #clock{font-size:84px;font-weight:800;letter-spacing:2px;color:#58a6ff;line-height:1;margin-bottom:18px;text-align:center}
-    ul{list-style:none;padding:0;margin:0;display:grid;gap:12px}
-    li{background:#161b22;border:1px solid #30363d;border-radius:14px;padding:14px 18px;font-size:22px;line-height:1.35}
-    .mot{background:#1f6feb22;border-color:#1f6feb;font-weight:700;text-align:center;font-size:25px}
-    #overlayMsg{position:fixed;inset:0;background:#1f6febee;color:#fff;font-size:48px;font-weight:800;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:99}
+    body { margin:0; font-family:system-ui,sans-serif; background:#0d1117; color:#e6edf3; display:grid; place-items:center; min-height:100vh; }
+    .box { max-width:560px; padding:24px; border:1px solid #30363d; border-radius:12px; background:#161b22; text-align:center; }
+    a { display:inline-block; margin-top:16px; color:#58a6ff; text-decoration:none; }
   </style>
 </head>
 <body>
-  <div id="overlayMsg"></div>
-  <div id="clock">--:--</div>
-  <ul id="list"><li>Chargement du briefing...</li></ul>
-<script src="shared.js"></script>
-<script>
-function tickClock() {
-  const n = new Date();
-  document.getElementById("clock").textContent = n.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
-}
-async function loadBriefing() {
-  const m = await fetchMeteo();
-  const cur = m.current;
-  const h = m.hourly;
-  const todayStr = new Date().toISOString().slice(0,10);
-
-  let rainMatin = false, rainAprem = false, rainJour = false;
-  h.time.forEach((ts, i) => {
-    if (!ts.startsWith(todayStr)) return;
-    const hr = Number(ts.slice(11,13));
-    const p = h.precipitation[i] > 0.1 || h.precipitation_probability[i] >= 50;
-    if (p) {
-      rainJour = true;
-      if (hr >= 7 && hr <= 8) rainMatin = true;
-      if (hr >= 14 && hr <= 17) rainAprem = true;
-    }
-  });
-
-  let pluieTxt = "Pas de pluie prévue aujourd'hui.";
-  if (rainMatin || rainAprem) {
-    pluieTxt = "Il va pleuvoir sur vos trajets (" + [rainMatin?"7h-8h":"", rainAprem?"14h-17h":""].filter(Boolean).join(" et ") + ") : prenez un parapluie !";
-  } else if (rainJour) {
-    pluieTxt = "Quelques averses possibles dans la journée : un parapluie est conseillé.";
-  }
-
-  const moon = moonInfo();
-  const ev = nextEvent();
-  const evTxt = ev.days === 0 ? `Aujourd'hui, c'est ${ev.label} !` : `Dans ${ev.days} jour${ev.days>1?"s":""}, c'est ${ev.label}.`;
-
-  const items = [
-    `Il fait ${Math.round(cur.temperature_2m)}°C dehors avec une humidité de ${Math.round(cur.relative_humidity_2m)}%.`,
-    `Le ressenti est de ${Math.round(cur.apparent_temperature)}°C : ${conseilTenue(cur.apparent_temperature)}`,
-    pluieTxt,
-    `Aujourd'hui, c'est la fête des ${getSaint()}.`,
-    `Phase lunaire : ${moon.phase} (prochaine pleine lune dans ${moon.daysToFull} jour${moon.daysToFull>1?"s":""}).`,
-    evTxt
-  ];
-
-  const ul = document.getElementById("list");
-  ul.innerHTML = items.map(t => `<li>${t}</li>`).join("") + `<li class="mot">${randomMotDoux()}</li>`;
-}
-tickClock(); setInterval(tickClock, 1000);
-loadBriefing(); setInterval(loadBriefing, 300000);
-checkOverlayBanner(); setInterval(checkOverlayBanner, 10000);
-</script>
+  <div class="box">
+    <h1>Briefing</h1>
+    <p id="msg">Chargement...</p>
+    <a href="./index.html">Ouvrir le tableau complet</a>
+  </div>
+  <script>
+    fetchSupAppState().then(s => {
+      const st = (s && s.state) || {};
+      document.getElementById("msg").textContent = st.text || Mode actif : ;
+    }).catch(() => {});
+  </script>
 </body>
 </html>

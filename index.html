@@ -1,345 +1,294 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Pilotage Appart</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lanvallay — Supervision</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+  <script src="./shared.js"></script>
   <style>
-    body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:12px}
-    .tabs{display:flex;gap:6px;margin-bottom:12px}
-    .tab{flex:1;padding:10px;border-radius:10px;border:1px solid #30363d;background:#161b22;color:#8b949e;font-weight:600;cursor:pointer}
-    .tab.active{background:#1f6feb;color:#fff;border-color:#1f6feb}
-    .panel{display:none}.panel.active{display:block}
-    .card{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:12px;margin-bottom:10px}
-    .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    button,input,select{width:100%;padding:10px;border-radius:8px;border:1px solid #30363d;background:#21262d;color:#fff;font-size:15px;box-sizing:border-box}
-    button.primary{background:#1f6feb;border:none;font-weight:600}
-    button.warn{background:#9e2a2b;border:none;font-weight:600}
-    .days{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-    .days label{background:#21262d;padding:6px 10px;border-radius:8px;font-size:13px}
-    .kpi{font-size:20px;font-weight:700}
-    .presence-row{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600}
-    .led{width:12px;height:12px;border-radius:50%;background:#6e7681;display:inline-block}
-    .led.on{background:#3fb950;box-shadow:0 0 8px #3fb950}
-    .led.off{background:#8b949e}
-    #status{margin-top:8px;font-size:13px;color:#58a6ff;min-height:18px}
-    canvas{max-height:190px}
+    :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --mut:#8b949e; --acc:#2f81f7; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); }
+    header { position:sticky; top:0; z-index:10; background:rgba(13,17,23,.95); border-bottom:1px solid var(--line); padding:10px 12px; }
+    .tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:980px; margin:0 auto; }
+    .tab { border:1px solid var(--line); background:var(--card); color:var(--txt); padding:10px; border-radius:8px; font-weight:600; cursor:pointer; }
+    .tab.active { background:var(--acc); border-color:var(--acc); color:#fff; }
+    main { max-width:980px; margin:14px auto; padding:0 12px 28px; display:none; }
+    main.active { display:block; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+    .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    select, button { background:#0d1117; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; cursor:pointer; }
+    .direct { font-size:15px; line-height:1.6; }
+    .muted { color:var(--mut); font-size:13px; }
+    canvas { width:100% !important; height:240px !important; }
   </style>
 </head>
 <body>
-  <div class="tabs">
-    <button class="tab active" onclick="showTab('pilotage',this)">Pilotage</button>
-    <button class="tab" onclick="showTab('courbes',this)">Courbes</button>
-    <button class="tab" onclick="showTab('meteo',this)">Météo 48h</button>
-  </div>
+  <header>
+    <div class="tabs">
+      <button class="tab active" data-tab="pilotage">Pilotage</button>
+      <button class="tab" data-tab="courbes">Courbes</button>
+      <button class="tab" data-tab="meteo">Météo 48h</button>
+    </div>
+  </header>
 
-  <div id="pilotage" class="panel active">
+  <main id="pilotage" class="active">
     <div class="card">
-      <div>Appartement — Direct</div>
-      <div class="grid" style="margin-top:8px">
-        <div>CO2 : <span id="co2" class="kpi">--</span> ppm</div>
-        <div>Temp / Hum : <span id="th" class="kpi">--</span></div>
+      <div class="direct">
+        Appartement — Direct :
+        CO2 : <strong id="pCo2">-- ppm</strong>,
+        Temp / Hum : <strong id="pTempHum">--</strong>,
+        Présence : <strong id="pPresence">--</strong>
       </div>
-      <div class="presence-row">
-        <span id="ledPres" class="led"></span>
-        <span id="txtPres">Présence : --</span>
+      <div class="muted" id="pMeta">Mise à jour : --</div>
+    </div>
+    <div class="card bar">
+      <div>Mode tablette : <strong id="pMode">--</strong></div>
+      <div class="bar">
+        <button onclick="triggerMode('station')">Station</button>
+        <button onclick="triggerMode('briefing')">Briefing</button>
+        <button onclick="triggerMode('alerte')">Alerte</button>
       </div>
     </div>
-    <div class="card">
-      <div>Interfaces tablette</div>
-      <div class="grid" style="margin-top:8px">
-        <button class="primary" onclick="trigger('briefing')">Briefing filles (30 min)</button>
-        <button onclick="trigger('station')">Station météo</button>
-        <button class="warn" onclick="trigger('alerte')">Alerte CO2</button>
-        <button onclick="window.open('briefing.html','_blank')">Aperçu briefing</button>
-      </div>
-      <div id="status"></div>
-    </div>
-    <div class="card">
-      <div>Message 2 minutes sur tablette</div>
-      <input id="msg" placeholder="Ex. : N'oubliez pas les baskets !" style="margin:8px 0">
-      <button class="primary" onclick="sendMsg()">Envoyer (120 s)</button>
-    </div>
-    <div class="card">
-      <div>Planification quotidienne briefing</div>
-      <div class="days" id="daysBox">
-        <label><input type="checkbox" value="1" checked> Lun</label>
-        <label><input type="checkbox" value="2" checked> Mar</label>
-        <label><input type="checkbox" value="3" checked> Mer</label>
-        <label><input type="checkbox" value="4" checked> Jeu</label>
-        <label><input type="checkbox" value="5" checked> Ven</label>
-        <label><input type="checkbox" value="6"> Sam</label>
-        <label><input type="checkbox" value="0"> Dim</label>
-      </div>
-      <div class="grid">
-        <input id="time" type="time" value="07:35">
-        <button class="primary" onclick="saveSchedule()">Enregistrer</button>
-      </div>
-    </div>
-  </div>
+  </main>
 
-  <div id="courbes" class="panel">
-    <div class="card">
-      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
-        <span>Historique</span>
-        <select id="rangeSel" style="width:auto" onchange="loadCourbes()">
-          <option value="-12h">12 h</option>
+  <main id="courbes">
+    <div class="card bar">
+      <label>Historique
+        <select id="rangeSelect">
+          <option value="-12h" selected>12 h</option>
           <option value="-24h">24 h</option>
-          <option value="-72h">3 jours</option>
-          <option value="-7d">7 jours</option>
+          <option value="-48h">48 h</option>
+          <option value="-7d">7 j</option>
         </select>
-        <button type="button" style="width:auto;padding:6px 12px" onclick="resetZoomAll()">Reset zoom</button>
-      </div>
+      </label>
+      <button id="resetZoomBtn" type="button">Reset zoom</button>
     </div>
-    <div class="card"><div>CO2 (ppm)</div><canvas id="cCo2"></canvas></div>
-    <div class="card"><div>Températures Int / Ext (°C)</div><canvas id="cTemp"></canvas></div>
-    <div class="card"><div>Hygrométrie Int / Ext (%)</div><canvas id="cHum"></canvas></div>
-    <div class="card"><div>Présence &amp; Appareils Wi-Fi (hors permanents)</div><canvas id="cWifi"></canvas></div>
-    <div class="card"><div>Capteur Lux</div><canvas id="cLux"></canvas></div>
-  </div>
+    <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
+    <div class="card"><h3>Températures Int / Ext (°C)</h3><canvas id="cTemp"></canvas></div>
+    <div class="card"><h3>Hygrométrie Int / Ext (%)</h3><canvas id="cHum"></canvas></div>
+    <div class="card"><h3>Présence &amp; Appareils Wi-Fi</h3><canvas id="cWifi"></canvas></div>
+    <div class="card"><h3>Capteur Lux</h3><canvas id="cLux"></canvas></div>
+  </main>
 
-  <div id="meteo" class="panel">
-    <div class="card">
-      <div>Ville bretonne</div>
-      <select id="citySel" style="margin-top:8px" onchange="loadMeteoTab()"></select>
+  <main id="meteo">
+    <div class="card bar">
+      <label>Ville bretonne
+        <select id="citySelect"></select>
+      </label>
     </div>
-    <div class="card"><div>Pluie prévue (mm et %) — 48h</div><canvas id="cPluie48"></canvas></div>
-    <div class="card"><div>Ensoleillement prévu (min/h) — 48h</div><canvas id="cSoleil48"></canvas></div>
-  </div>
+    <div class="card"><h3>Pluie prévue (mm et %) — 48h</h3><canvas id="mRain"></canvas></div>
+    <div class="card"><h3>Ensoleillement prévu (min/h) — 48h</h3><canvas id="mSun"></canvas></div>
+  </main>
 
-<script src="shared.js"></script>
-<script>
-const charts = {};
+  <script>
+    const charts = {};
+    let loadedCourbes = false;
+    let loadedMeteo = false;
 
-function resetZoomAll() {
-  Object.values(charts).forEach(c => {
-    if (c && typeof c.resetZoom === "function") c.resetZoom();
-  });
-}
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll("main").forEach(m => m.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "courbes" && !loadedCourbes) refreshCourbes();
+        if (btn.dataset.tab === "meteo" && !loadedMeteo) refreshMeteo();
+      });
+    });
 
-const nowLinePlugin = {
-  id: "nowLinePlugin",
-  afterDatasetsDraw(chart) {
-    const idx = chart.$nowIndex;
-    if (idx === undefined || idx < 0) return;
-    const { ctx, chartArea, scales } = chart;
-    const x = scales.x.getPixelForValue(idx);
-    if (x < chartArea.left || x > chartArea.right) return;
-    ctx.save();
-    ctx.beginPath();
-    ctx.strokeStyle = "#ff7b72";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.moveTo(x, chartArea.top);
-    ctx.lineTo(x, chartArea.bottom);
-    ctx.stroke();
-    ctx.fillStyle = "#ff7b72";
-    ctx.font = "11px system-ui,sans-serif";
-    ctx.fillText("Maintenant", Math.min(x + 4, chartArea.right - 58), chartArea.top + 12);
-    ctx.restore();
-  }
-};
-Chart.register(nowLinePlugin);
+    function makeChart(id, cfg) {
+      if (charts[id]) charts[id].destroy();
+      charts[id] = new Chart(document.getElementById(id), cfg);
+      return charts[id];
+    }
 
-function showTab(id, btn) {
-  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
-  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-  document.getElementById(id).classList.add("active");
-  btn.classList.add("active");
-  if (id === "courbes") loadCourbes();
-  if (id === "meteo") loadMeteoTab();
-}
-function setStatus(txt) { document.getElementById("status").textContent = txt; }
-async function postGas(payload) {
-  setStatus("Envoi en cours...");
-  try {
-    await fetch(GAS_URL, { method:"POST", mode:"no-cors", body:JSON.stringify(payload) });
-    setStatus("Envoyé : " + (payload.mode || payload.action));
-  } catch (e) { setStatus("Erreur réseau : " + e.message); }
-}
-async function trigger(mode, text="") {
-  const ttlSec = mode === "message" ? 120 : (mode === "briefing" ? 1800 : 900);
-  await postGas({ action:"trigger", mode, text, ttlSec });
-}
-function sendMsg() { const t = document.getElementById("msg").value.trim(); if (t) trigger("message", t); }
-async function saveSchedule() {
-  const [h,m] = document.getElementById("time").value.split(":").map(Number);
-  const days = [...document.querySelectorAll("#daysBox input:checked")].map(i=>i.value).join("");
-  await postGas({ action:"set_schedule", enabled:true, days, hour:h, minute:m });
-}
-
-const fmtAxis = (ms, spanMs) => {
-  const d = new Date(ms);
-  if (spanMs > 36 * 3600 * 1000) {
-    return d.toLocaleDateString("fr-FR", { day:"2-digit", month:"2-digit" }) + " " +
-           d.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
-  }
-  return d.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
-};
-
-function makeXyChart(id, seriesList, extraScales = {}) {
-  if (charts[id]) charts[id].destroy();
-  const allMs = [...new Set(seriesList.flatMap(s => s.data.map(p => p.ms)))].sort((a,b)=>a-b);
-  const spanMs = allMs.length > 1 ? (allMs[allMs.length - 1] - allMs[0]) : 0;
-  const labels = allMs.map(ms => fmtAxis(ms, spanMs));
-  const datasets = seriesList.map(s => {
-    const map = new Map(s.data.map(p => [p.ms, p.v]));
-    return {
-      label: s.label,
-      data: allMs.map(ms => map.has(ms) ? map.get(ms) : null),
-      spanGaps: true,
-      borderColor: s.color,
-      backgroundColor: s.bg || "transparent",
-      fill: !!s.bg,
-      stepped: !!s.stepped,
-      borderDash: s.dash || [],
-      tension: 0.25,
-      pointRadius: 0,
-      pointHoverRadius: 3,
-      yAxisID: s.yAxisID || "y"
-    };
-  });
-  charts[id] = new Chart(document.getElementById(id), {
-    type: "line",
-    data: { labels, datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        zoom: {
-          pan: { enabled: true, mode: "x" },
-          zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+    function zoomOpts() {
+      return {
+        plugins: {
+          zoom: {
+            pan: { enabled: true, mode: "x" },
+            zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
+          }
         },
-        legend: { labels: { color: "#e6edf3", boxWidth: 10 } }
-      },
-      scales: Object.assign({
-        x: { ticks: { color: "#8b949e", maxTicksLimit: 7 } },
-        y: { ticks: { color: "#8b949e" } }
-      }, extraScales)
+        scales: { x: { ticks: { maxTicksLimit: 8, color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } }
+      };
     }
-  });
-}
 
-function setPresenceBadge(v) {
-  const led = document.getElementById("ledPres");
-  const txt = document.getElementById("txtPres");
-  led.classList.remove("on", "off");
-  if (v === null || v === undefined) {
-    txt.textContent = "Présence : inconnu";
-    return;
-  }
-  const present = Number(v) > 0;
-  led.classList.add(present ? "on" : "off");
-  txt.textContent = present ? "Présence : quelqu'un à l'appart" : "Présence : personne";
-}
-
-async function refreshKpi() {
-  const d = await fetchInfluxAll("-30m");
-  const co2 = lastVal(pickField(d, ["co2"]));
-  const t = lastVal(pickField(d, ["temperature","temp_int"]));
-  const h = lastVal(pickField(d, ["humidity","hum_int"]));
-  const pres = lastVal(pickField(d, ["presence","motion","pir"]));
-  if (co2 !== null) document.getElementById("co2").textContent = Math.round(co2);
-  if (t !== null && h !== null) document.getElementById("th").textContent = `${t.toFixed(1)}° / ${Math.round(h)}%`;
-  setPresenceBadge(pres);
-}
-
-async function loadCourbes() {
-  const d = await fetchInfluxAll(document.getElementById("rangeSel")?.value || "-12h");
-  const co2 = pickField(d, ["co2"]);
-  const tInt = pickField(d, ["temperature","temp_int"]);
-  const tExt = pickField(d, ["temp_ext","temperature_ext","temp"]);
-  const hInt = pickField(d, ["humidity","hum_int"]);
-  const hExt = pickField(d, ["hum_ext","humidity_ext","hum"]);
-  const pres = pickField(d, ["presence","motion","pir"]);
-  const wifi = pickField(d, typeof WIFI_FIELDS !== "undefined" ? WIFI_FIELDS : ["wifi_non_permanent","wifi_devices","wifi"]);
-  const lux = pickField(d, ["lux","luminosity","light","illuminance"]);
-
-  makeXyChart("cCo2", [{ label:"CO2", data:co2, color:"#f85149" }]);
-  makeXyChart("cTemp", [
-    { label:"Temp Int", data:tInt, color:"#58a6ff" },
-    { label:"Temp Ext", data:tExt, color:"#f0883e" }
-  ]);
-  makeXyChart("cHum", [
-    { label:"Hygro Int", data:hInt, color:"#3fb950" },
-    { label:"Hygro Ext", data:hExt, color:"#a371f7" }
-  ]);
-  makeXyChart("cWifi", [
-    { label:"Appareils Wi-Fi (hors perm.)", data:wifi, color:"#d29922", stepped:true },
-    { label:"Présence", data:pres, color:"#56d364", stepped:true }
-  ]);
-  makeXyChart("cLux", [{ label:"Lux", data:lux, color:"#ffd33d" }]);
-}
-
-function initCities() {
-  const sel = document.getElementById("citySel");
-  VILLES_BRETONNES.forEach((v, i) => {
-    const o = document.createElement("option");
-    o.value = i; o.textContent = v.nom;
-    sel.appendChild(o);
-  });
-}
-
-async function loadMeteoTab() {
-  const v = VILLES_BRETONNES[Number(document.getElementById("citySel").value || 0)];
-  const m = await fetchMeteo(v.lat, v.lon);
-  const h = m.hourly;
-  const labels = h.time.map(t => t.slice(8,10)+"/"+t.slice(5,7)+" "+t.slice(11,13)+"h");
-  const zoomOpts = {
-    pan: { enabled: true, mode: "x" },
-    zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
-  };
-
-  if (charts.cPluie48) charts.cPluie48.destroy();
-  charts.cPluie48 = new Chart(document.getElementById("cPluie48"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [
-        { label:"Pluie (mm)", data:h.precipitation, borderColor:"#58a6ff", backgroundColor:"#58a6ff44", fill:true, yAxisID:"y", pointRadius:0, pointHoverRadius:3 },
-        { label:"Probabilité (%)", data:h.precipitation_probability, borderColor:"#a371f7", borderDash:[4,4], yAxisID:"y1", pointRadius:0, pointHoverRadius:3 }
-      ]
-    },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      plugins: { zoom: zoomOpts, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
-      scales:{
-        x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } },
-        y:{ position:"left", ticks:{ color:"#58a6ff" } },
-        y1:{ position:"right", min:0, max:100, grid:{ drawOnChartArea:false }, ticks:{ color:"#a371f7" } }
-      }
+    function seriesToXY(arr) {
+      return (arr || []).map(p => ({ x: new Date(p.ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), y: p.v }));
     }
-  });
 
-  if (charts.cSoleil48) charts.cSoleil48.destroy();
-  charts.cSoleil48 = new Chart(document.getElementById("cSoleil48"), {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{ label:"Soleil (min/h)", data:h.sunshine_duration.map(s=>Math.round(s/60)), borderColor:"#ffd33d", backgroundColor:"#ffd33d44", fill:true, pointRadius:0, pointHoverRadius:3 }]
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins: { zoom: zoomOpts, legend:{ labels:{ color:"#e6edf3", boxWidth:10 } } },
-      scales:{ x:{ ticks:{ color:"#8b949e", maxTicksLimit:8 } }, y:{ ticks:{ color:"#8b949e" } } }
+    function alignSeries(labels, arr) {
+      const map = new Map((arr || []).map(p => [p.ms, p.v]));
+      const keys = [...map.keys()].sort((a, b) => a - b);
+      return keys.map(ms => ({
+        t: new Date(ms).toLocaleString("fr-FR", { day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+        v: map.get(ms)
+      }));
     }
-  });
 
-  const nowMs = Date.now();
-  let nowIdx = 0, bestDiff = Infinity;
-  h.time.forEach((t, i) => {
-    const diff = Math.abs(Date.parse(t) - nowMs);
-    if (diff < bestDiff) { bestDiff = diff; nowIdx = i; }
-  });
-  charts.cPluie48.$nowIndex = nowIdx; charts.cPluie48.update("none");
-  charts.cSoleil48.$nowIndex = nowIdx; charts.cSoleil48.update("none");
-}
+    async function refreshPilotage() {
+      try {
+        const data = await fetchInfluxAll("-1h");
+        const co2 = lastPoint(pickField(data, ["co2"]));
+        const temp = lastPoint(pickField(data, ["temperature"]));
+        const hum = lastPoint(pickField(data, ["humidity"]));
+        const pres = lastPoint(pickField(data, ["presence"]));
 
-initCities();
-refreshKpi();
-setInterval(refreshKpi, 15000);
-</script>
+        document.getElementById("pCo2").textContent = co2 ? ${Math.round(co2.v)} ppm : "-- ppm";
+        document.getElementById("pTempHum").textContent = (temp && hum) ? ${temp.v.toFixed(1)} °C /  % : "--";
+        document.getElementById("pPresence").textContent = pres ? (pres.v >= 1 ? "Présent (1)" : "Absent (0)") : "--";
+        if (co2) document.getElementById("pMeta").textContent = Mise à jour : ;
+      } catch (_) {}
+
+      try {
+        const st = await fetchSupAppState();
+        document.getElementById("pMode").textContent = (st.state && st.state.mode) || "--";
+      } catch (_) {}
+    }
+
+    async function triggerMode(mode) {
+      await fetch(${GAS_URL}?action=trigger&mode=, { cache: "no-store" });
+      refreshPilotage();
+    }
+
+    async function refreshCourbes() {
+      loadedCourbes = true;
+      const range = document.getElementById("rangeSelect").value;
+      const data = await fetchInfluxAll(range);
+
+      const co2 = alignSeries([], pickField(data, ["co2"]));
+      const tInt = alignSeries([], pickField(data, ["temperature"]));
+      const tExt = alignSeries([], pickField(data, ["temp_ext"]));
+      const hInt = alignSeries([], pickField(data, ["humidity"]));
+      const hExt = alignSeries([], pickField(data, ["hum_ext"]));
+      const pres = alignSeries([], pickField(data, ["presence"]));
+      const wifi = alignSeries([], pickField(data, ["wifi_actif"]));
+      const lux = alignSeries([], pickField(data, ["luminosite_lux"]));
+
+      makeChart("cCo2", {
+        type: "line",
+        data: { labels: co2.map(d => d.t), datasets: [{ label: "CO2", data: co2.map(d => d.v), borderColor: "#f87171", tension: .2, pointRadius: 0 }] },
+        options: zoomOpts()
+      });
+
+      const tLabels = (tInt.length >= tExt.length ? tInt : tExt).map(d => d.t);
+      makeChart("cTemp", {
+        type: "line",
+        data: {
+          labels: tLabels,
+          datasets: [
+            { label: "Temp Int", data: tInt.map(d => d.v), borderColor: "#38bdf8", pointRadius: 0 },
+            { label: "Temp Ext", data: tExt.map(d => d.v), borderColor: "#fb923c", pointRadius: 0 }
+          ]
+        },
+        options: zoomOpts()
+      });
+
+      const hLabels = (hInt.length >= hExt.length ? hInt : hExt).map(d => d.t);
+      makeChart("cHum", {
+        type: "line",
+        data: {
+          labels: hLabels,
+          datasets: [
+            { label: "Hygro Int", data: hInt.map(d => d.v), borderColor: "#4ade80", pointRadius: 0 },
+            { label: "Hygro Ext", data: hExt.map(d => d.v), borderColor: "#c084fc", pointRadius: 0 }
+          ]
+        },
+        options: zoomOpts()
+      });
+
+      const wLabels = (pres.length >= wifi.length ? pres : wifi).map(d => d.t);
+      makeChart("cWifi", {
+        type: "line",
+        data: {
+          labels: wLabels,
+          datasets: [
+            { label: "Présence", data: pres.map(d => d.v), borderColor: "#facc15", pointRadius: 0 },
+            { label: "Wi-Fi actif", data: wifi.map(d => d.v), borderColor: "#2dd4bf", pointRadius: 0 }
+          ]
+        },
+        options: zoomOpts()
+      });
+
+      makeChart("cLux", {
+        type: "line",
+        data: { labels: lux.map(d => d.t), datasets: [{ label: "Lux", data: lux.map(d => d.v), borderColor: "#fbbf24", pointRadius: 0 }] },
+        options: zoomOpts()
+      });
+    }
+
+    document.getElementById("rangeSelect").addEventListener("change", refreshCourbes);
+    document.getElementById("resetZoomBtn").addEventListener("click", () => {
+      Object.values(charts).forEach(ch => ch && ch.resetZoom && ch.resetZoom());
+    });
+
+    const citySelect = document.getElementById("citySelect");
+    VILLES_BRETONNES.forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = ${v.lat},;
+      opt.textContent = v.nom;
+      citySelect.appendChild(opt);
+    });
+    citySelect.addEventListener("change", refreshMeteo);
+
+    async function refreshMeteo() {
+      loadedMeteo = true;
+      const [lat, lon] = citySelect.value.split(",").map(Number);
+      const m = await fetchMeteo48h(lat, lon);
+      const h = m.hourly || {};
+      const times = h.time || [];
+      const labels = times.map(t => t.slice(5).replace("T", " "));
+      const nowIso = new Date().toISOString().slice(0, 13);
+      let nowIdx = times.findIndex(t => t.startsWith(nowIso));
+      if (nowIdx < 0) nowIdx = 0;
+
+      const rain = h.precipitation || [];
+      const prob = h.precipitation_probability || [];
+      const sunMin = (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60));
+
+      makeChart("mRain", {
+        type: "bar",
+        plugins: [nowVerticalLinePlugin],
+        data: {
+          labels,
+          datasets: [
+            { label: "Pluie (mm)", data: rain, backgroundColor: "#38bdf8", yAxisID: "y" },
+            { type: "line", label: "Probabilité (%)", data: prob, borderColor: "#f59e0b", pointRadius: 0, yAxisID: "y1" }
+          ]
+        },
+        options: {
+          plugins: { nowVerticalLine: { index: nowIdx } },
+          scales: {
+            x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
+            y: { position: "left", ticks: { color: "#8b949e" } },
+            y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: "#8b949e" } }
+          }
+        }
+      });
+
+      makeChart("mSun", {
+        type: "bar",
+        plugins: [nowVerticalLinePlugin],
+        data: {
+          labels,
+          datasets: [{ label: "Soleil (min/h)", data: sunMin, backgroundColor: "#facc15" }]
+        },
+        options: {
+          plugins: { nowVerticalLine: { index: nowIdx } },
+          scales: {
+            x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
+            y: { min: 0, max: 60, ticks: { color: "#8b949e" } }
+          }
+        }
+      });
+    }
+
+    refreshPilotage();
+    setInterval(refreshPilotage, 30000);
+  </script>
 </body>
 </html>
