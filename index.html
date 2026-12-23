@@ -66,7 +66,7 @@
           <option value="-7d">7 j</option>
         </select>
       </label>
-      <button id="resetZoomBtn" type="button">Reset zoom</button>
+      <div class="bar"><button id="zoomInBtn" type="button">Zoom +</button><button id="zoomOutBtn" type="button">Zoom -</button><button id="resetZoomBtn" type="button">Reset zoom</button></div>
     </div>
     <div class="err" id="cErr"></div>
     <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
@@ -258,6 +258,12 @@
     }
 
     document.getElementById("rangeSelect").addEventListener("change", refreshCourbes);
+    document.getElementById("zoomInBtn").addEventListener("click", function () {
+      Object.values(charts).forEach(function (ch) { if (ch && ch.zoom) ch.zoom(1.25); });
+    });
+    document.getElementById("zoomOutBtn").addEventListener("click", function () {
+      Object.values(charts).forEach(function (ch) { if (ch && ch.zoom) ch.zoom(0.8); });
+    });
     document.getElementById("resetZoomBtn").addEventListener("click", function () {
       Object.values(charts).forEach(function (ch) { if (ch && ch.resetZoom) ch.resetZoom(); });
     });
