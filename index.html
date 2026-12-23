@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js"></script>
+  <script src="./shared.js?v=15"></script>
   <style>
     :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --txt:#e6edf3; --mut:#8b949e; --acc:#2f81f7; }
     * { box-sizing:border-box; }
@@ -20,17 +20,18 @@
     .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
     .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
     select, button { background:#0d1117; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 12px; font-size:14px; cursor:pointer; }
-    .direct { font-size:15px; line-height:1.6; }
-    .muted { color:var(--mut); font-size:13px; }
+    .direct { font-size:16px; line-height:1.6; }
+    .muted { color:var(--mut); font-size:13px; margin-top:6px; }
+    .err { color:#f87171; font-size:13px; margin-top:6px; }
     canvas { width:100% !important; height:240px !important; }
   </style>
 </head>
 <body>
   <header>
     <div class="tabs">
-      <button class="tab active" data-tab="pilotage">Pilotage</button>
-      <button class="tab" data-tab="courbes">Courbes</button>
-      <button class="tab" data-tab="meteo">Météo 48h</button>
+      <button class="tab active" data-tab="pilotage" type="button">Pilotage</button>
+      <button class="tab" data-tab="courbes" type="button">Courbes</button>
+      <button class="tab" data-tab="meteo" type="button">Météo 48h</button>
     </div>
   </header>
 
@@ -43,14 +44,7 @@
         Présence : <strong id="pPresence">--</strong>
       </div>
       <div class="muted" id="pMeta">Mise à jour : --</div>
-    </div>
-    <div class="card bar">
-      <div>Mode tablette : <strong id="pMode">--</strong></div>
-      <div class="bar">
-        <button onclick="triggerMode('station')">Station</button>
-        <button onclick="triggerMode('briefing')">Briefing</button>
-        <button onclick="triggerMode('alerte')">Alerte</button>
-      </div>
+      <div class="err" id="pErr"></div>
     </div>
   </main>
 
@@ -66,6 +60,7 @@
       </label>
       <button id="resetZoomBtn" type="button">Reset zoom</button>
     </div>
+    <div class="err" id="cErr"></div>
     <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
     <div class="card"><h3>Températures Int / Ext (°C)</h3><canvas id="cTemp"></canvas></div>
     <div class="card"><h3>Hygrométrie Int / Ext (%)</h3><canvas id="cHum"></canvas></div>
@@ -79,24 +74,29 @@
         <select id="citySelect"></select>
       </label>
     </div>
+    <div class="err" id="mErr"></div>
     <div class="card"><h3>Pluie prévue (mm et %) — 48h</h3><canvas id="mRain"></canvas></div>
     <div class="card"><h3>Ensoleillement prévu (min/h) — 48h</h3><canvas id="mSun"></canvas></div>
   </main>
 
   <script>
+    if (window.Chart && window.ChartZoom) {
+      Chart.register(window.ChartZoom);
+    }
+
     const charts = {};
     let loadedCourbes = false;
     let loadedMeteo = false;
 
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll("main").forEach(m => m.classList.toggle("active", m.id === name));
+      if (name === "courbes" && !loadedCourbes) refreshCourbes();
+      if (name === "meteo" && !loadedMeteo) refreshMeteo();
+    }
+
     document.querySelectorAll(".tab").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll("main").forEach(m => m.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(btn.dataset.tab).classList.add("active");
-        if (btn.dataset.tab === "courbes" && !loadedCourbes) refreshCourbes();
-        if (btn.dataset.tab === "meteo" && !loadedMeteo) refreshMeteo();
-      });
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
     function makeChart(id, cfg) {
@@ -106,22 +106,23 @@
     }
 
     function zoomOpts() {
+      const hasZoom = Boolean(window.ChartZoom);
       return {
-        plugins: {
+        animation: false,
+        plugins: hasZoom ? {
           zoom: {
             pan: { enabled: true, mode: "x" },
             zoom: { wheel: { enabled: true }, pinch: { enabled: true }, mode: "x" }
           }
-        },
-        scales: { x: { ticks: { maxTicksLimit: 8, color: "#8b949e" } }, y: { ticks: { color: "#8b949e" } } }
+        } : {},
+        scales: {
+          x: { ticks: { maxTicksLimit: 8, color: "#8b949e" } },
+          y: { ticks: { color: "#8b949e" } }
+        }
       };
     }
 
-    function seriesToXY(arr) {
-      return (arr || []).map(p => ({ x: new Date(p.ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), y: p.v }));
-    }
-
-    function alignSeries(labels, arr) {
+    function alignSeries(arr) {
       const map = new Map((arr || []).map(p => [p.ms, p.v]));
       const keys = [...map.keys()].sort((a, b) => a - b);
       return keys.map(ms => ({
@@ -131,6 +132,7 @@
     }
 
     async function refreshPilotage() {
+      const errEl = document.getElementById("pErr");
       try {
         const data = await fetchInfluxAll("-1h");
         const co2 = lastPoint(pickField(data, ["co2"]));
@@ -142,83 +144,82 @@
         document.getElementById("pTempHum").textContent = (temp && hum) ? ${temp.v.toFixed(1)} °C /  % : "--";
         document.getElementById("pPresence").textContent = pres ? (pres.v >= 1 ? "Présent (1)" : "Absent (0)") : "--";
         if (co2) document.getElementById("pMeta").textContent = Mise à jour : ;
-      } catch (_) {}
-
-      try {
-        const st = await fetchSupAppState();
-        document.getElementById("pMode").textContent = (st.state && st.state.mode) || "--";
-      } catch (_) {}
-    }
-
-    async function triggerMode(mode) {
-      await fetch(${GAS_URL}?action=trigger&mode=, { cache: "no-store" });
-      refreshPilotage();
+        errEl.textContent = "";
+      } catch (e) {
+        errEl.textContent = Lecture impossible : ;
+      }
     }
 
     async function refreshCourbes() {
-      loadedCourbes = true;
-      const range = document.getElementById("rangeSelect").value;
-      const data = await fetchInfluxAll(range);
+      const errEl = document.getElementById("cErr");
+      try {
+        const range = document.getElementById("rangeSelect").value;
+        const data = await fetchInfluxAll(range);
+        loadedCourbes = true;
 
-      const co2 = alignSeries([], pickField(data, ["co2"]));
-      const tInt = alignSeries([], pickField(data, ["temperature"]));
-      const tExt = alignSeries([], pickField(data, ["temp_ext"]));
-      const hInt = alignSeries([], pickField(data, ["humidity"]));
-      const hExt = alignSeries([], pickField(data, ["hum_ext"]));
-      const pres = alignSeries([], pickField(data, ["presence"]));
-      const wifi = alignSeries([], pickField(data, ["wifi_actif"]));
-      const lux = alignSeries([], pickField(data, ["luminosite_lux"]));
+        const co2 = alignSeries(pickField(data, ["co2"]));
+        const tInt = alignSeries(pickField(data, ["temperature"]));
+        const tExt = alignSeries(pickField(data, ["temp_ext"]));
+        const hInt = alignSeries(pickField(data, ["humidity"]));
+        const hExt = alignSeries(pickField(data, ["hum_ext"]));
+        const pres = alignSeries(pickField(data, ["presence"]));
+        const wifi = alignSeries(pickField(data, ["wifi_actif", "wifi_non_permanent"]));
+        const lux = alignSeries(pickField(data, ["luminosite_lux"]));
 
-      makeChart("cCo2", {
-        type: "line",
-        data: { labels: co2.map(d => d.t), datasets: [{ label: "CO2", data: co2.map(d => d.v), borderColor: "#f87171", tension: .2, pointRadius: 0 }] },
-        options: zoomOpts()
-      });
+        makeChart("cCo2", {
+          type: "line",
+          data: { labels: co2.map(d => d.t), datasets: [{ label: "CO2", data: co2.map(d => d.v), borderColor: "#f87171", tension: .2, pointRadius: 0 }] },
+          options: zoomOpts()
+        });
 
-      const tLabels = (tInt.length >= tExt.length ? tInt : tExt).map(d => d.t);
-      makeChart("cTemp", {
-        type: "line",
-        data: {
-          labels: tLabels,
-          datasets: [
-            { label: "Temp Int", data: tInt.map(d => d.v), borderColor: "#38bdf8", pointRadius: 0 },
-            { label: "Temp Ext", data: tExt.map(d => d.v), borderColor: "#fb923c", pointRadius: 0 }
-          ]
-        },
-        options: zoomOpts()
-      });
+        const tLabels = (tInt.length >= tExt.length ? tInt : tExt).map(d => d.t);
+        makeChart("cTemp", {
+          type: "line",
+          data: {
+            labels: tLabels,
+            datasets: [
+              { label: "Temp Int", data: tInt.map(d => d.v), borderColor: "#38bdf8", pointRadius: 0 },
+              { label: "Temp Ext", data: tExt.map(d => d.v), borderColor: "#fb923c", pointRadius: 0 }
+            ]
+          },
+          options: zoomOpts()
+        });
 
-      const hLabels = (hInt.length >= hExt.length ? hInt : hExt).map(d => d.t);
-      makeChart("cHum", {
-        type: "line",
-        data: {
-          labels: hLabels,
-          datasets: [
-            { label: "Hygro Int", data: hInt.map(d => d.v), borderColor: "#4ade80", pointRadius: 0 },
-            { label: "Hygro Ext", data: hExt.map(d => d.v), borderColor: "#c084fc", pointRadius: 0 }
-          ]
-        },
-        options: zoomOpts()
-      });
+        const hLabels = (hInt.length >= hExt.length ? hInt : hExt).map(d => d.t);
+        makeChart("cHum", {
+          type: "line",
+          data: {
+            labels: hLabels,
+            datasets: [
+              { label: "Hygro Int", data: hInt.map(d => d.v), borderColor: "#4ade80", pointRadius: 0 },
+              { label: "Hygro Ext", data: hExt.map(d => d.v), borderColor: "#c084fc", pointRadius: 0 }
+            ]
+          },
+          options: zoomOpts()
+        });
 
-      const wLabels = (pres.length >= wifi.length ? pres : wifi).map(d => d.t);
-      makeChart("cWifi", {
-        type: "line",
-        data: {
-          labels: wLabels,
-          datasets: [
-            { label: "Présence", data: pres.map(d => d.v), borderColor: "#facc15", pointRadius: 0 },
-            { label: "Wi-Fi actif", data: wifi.map(d => d.v), borderColor: "#2dd4bf", pointRadius: 0 }
-          ]
-        },
-        options: zoomOpts()
-      });
+        const wLabels = (pres.length >= wifi.length ? pres : wifi).map(d => d.t);
+        makeChart("cWifi", {
+          type: "line",
+          data: {
+            labels: wLabels,
+            datasets: [
+              { label: "Présence", data: pres.map(d => d.v), borderColor: "#facc15", pointRadius: 0 },
+              { label: "Wi-Fi actif", data: wifi.map(d => d.v), borderColor: "#2dd4bf", pointRadius: 0 }
+            ]
+          },
+          options: zoomOpts()
+        });
 
-      makeChart("cLux", {
-        type: "line",
-        data: { labels: lux.map(d => d.t), datasets: [{ label: "Lux", data: lux.map(d => d.v), borderColor: "#fbbf24", pointRadius: 0 }] },
-        options: zoomOpts()
-      });
+        makeChart("cLux", {
+          type: "line",
+          data: { labels: lux.map(d => d.t), datasets: [{ label: "Lux", data: lux.map(d => d.v), borderColor: "#fbbf24", pointRadius: 0 }] },
+          options: zoomOpts()
+        });
+        errEl.textContent = "";
+      } catch (e) {
+        errEl.textContent = Courbes indisponibles : ;
+      }
     }
 
     document.getElementById("rangeSelect").addEventListener("change", refreshCourbes);
@@ -236,55 +237,64 @@
     citySelect.addEventListener("change", refreshMeteo);
 
     async function refreshMeteo() {
-      loadedMeteo = true;
-      const [lat, lon] = citySelect.value.split(",").map(Number);
-      const m = await fetchMeteo48h(lat, lon);
-      const h = m.hourly || {};
-      const times = h.time || [];
-      const labels = times.map(t => t.slice(5).replace("T", " "));
-      const nowIso = new Date().toISOString().slice(0, 13);
-      let nowIdx = times.findIndex(t => t.startsWith(nowIso));
-      if (nowIdx < 0) nowIdx = 0;
+      const errEl = document.getElementById("mErr");
+      try {
+        const [lat, lon] = citySelect.value.split(",").map(Number);
+        const m = await fetchMeteo48h(lat, lon);
+        loadedMeteo = true;
 
-      const rain = h.precipitation || [];
-      const prob = h.precipitation_probability || [];
-      const sunMin = (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60));
+        const h = m.hourly || {};
+        const times = h.time || [];
+        const labels = times.map(t => t.slice(5).replace("T", " "));
+        const nowLocal = new Date().toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).slice(0, 13).replace(" ", "T");
+        let nowIdx = times.findIndex(t => t.startsWith(nowLocal));
+        if (nowIdx < 0) nowIdx = 0;
 
-      makeChart("mRain", {
-        type: "bar",
-        plugins: [nowVerticalLinePlugin],
-        data: {
-          labels,
-          datasets: [
-            { label: "Pluie (mm)", data: rain, backgroundColor: "#38bdf8", yAxisID: "y" },
-            { type: "line", label: "Probabilité (%)", data: prob, borderColor: "#f59e0b", pointRadius: 0, yAxisID: "y1" }
-          ]
-        },
-        options: {
-          plugins: { nowVerticalLine: { index: nowIdx } },
-          scales: {
-            x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
-            y: { position: "left", ticks: { color: "#8b949e" } },
-            y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: "#8b949e" } }
+        const rain = h.precipitation || [];
+        const prob = h.precipitation_probability || [];
+        const sunMin = (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60));
+
+        makeChart("mRain", {
+          type: "bar",
+          plugins: [nowVerticalLinePlugin],
+          data: {
+            labels,
+            datasets: [
+              { label: "Pluie (mm)", data: rain, backgroundColor: "#38bdf8", yAxisID: "y" },
+              { type: "line", label: "Probabilité (%)", data: prob, borderColor: "#f59e0b", pointRadius: 0, yAxisID: "y1" }
+            ]
+          },
+          options: {
+            animation: false,
+            plugins: { nowVerticalLine: { index: nowIdx } },
+            scales: {
+              x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
+              y: { position: "left", ticks: { color: "#8b949e" } },
+              y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: "#8b949e" } }
+            }
           }
-        }
-      });
+        });
 
-      makeChart("mSun", {
-        type: "bar",
-        plugins: [nowVerticalLinePlugin],
-        data: {
-          labels,
-          datasets: [{ label: "Soleil (min/h)", data: sunMin, backgroundColor: "#facc15" }]
-        },
-        options: {
-          plugins: { nowVerticalLine: { index: nowIdx } },
-          scales: {
-            x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
-            y: { min: 0, max: 60, ticks: { color: "#8b949e" } }
+        makeChart("mSun", {
+          type: "bar",
+          plugins: [nowVerticalLinePlugin],
+          data: {
+            labels,
+            datasets: [{ label: "Soleil (min/h)", data: sunMin, backgroundColor: "#facc15" }]
+          },
+          options: {
+            animation: false,
+            plugins: { nowVerticalLine: { index: nowIdx } },
+            scales: {
+              x: { ticks: { maxTicksLimit: 10, color: "#8b949e" } },
+              y: { min: 0, max: 60, ticks: { color: "#8b949e" } }
+            }
           }
-        }
-      });
+        });
+        errEl.textContent = "";
+      } catch (e) {
+        errEl.textContent = Météo indisponible : ;
+      }
     }
 
     refreshPilotage();

@@ -18,9 +18,12 @@ function parseFluxCsv(txt) {
 
   (txt || "").split(/\r?\n/).forEach(raw => {
     const line = raw.trim();
-    if (!line || line.startsWith("#")) return;
+    if (!line || line.startsWith("#")) {
+      if (!line) header = null;
+      return;
+    }
     const cols = line.split(",");
-    if (cols[1] === "result" && cols[2] === "table") {
+    if (cols.includes("_time") && cols.includes("_value") && cols.includes("_field")) {
       header = cols;
       idxTime = header.indexOf("_time");
       idxVal = header.indexOf("_value");
@@ -47,7 +50,9 @@ async function fetchInfluxAll(range = "-12h") {
   const url = ${GAS_URL}?action=history&range=;
   const r = await fetch(url, { cache: "no-store" });
   const txt = await r.text();
-  if (txt.trim().startsWith("{")) return {};
+  if (!r.ok || txt.trim().startsWith("{")) {
+    throw new Error(HTTP );
+  }
   return parseFluxCsv(txt);
 }
 
@@ -65,11 +70,6 @@ function lastPoint(arr) {
 async function fetchMeteo48h(lat = 48.4555, lon = -2.0375) {
   const u = https://api.open-meteo.com/v1/forecast?latitude=&longitude=&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,sunshine_duration&forecast_days=2&timezone=Europe%2FParis;
   const r = await fetch(u, { cache: "no-store" });
-  return r.json();
-}
-
-async function fetchSupAppState() {
-  const r = await fetch(GAS_URL, { cache: "no-store" });
   return r.json();
 }
 
