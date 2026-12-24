@@ -138,3 +138,28 @@ async function setTvPower(turnOn) {
   if (!j || !j.ok) throw new Error((j && j.error) || "Commande TV échouée");
   return j;
 }
+
+window.__parseTvSeriesFromCsv = function (csvText) {
+  const out = [];
+  if (!csvText) return out;
+  let idxTime = -1, idxVal = -1, idxField = -1;
+  for (const raw of String(csvText).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const cols = line.split(",");
+    if (cols.includes("_time") && cols.includes("_value") && cols.includes("_field")) {
+      idxTime = cols.indexOf("_time");
+      idxVal = cols.indexOf("_value");
+      idxField = cols.indexOf("_field");
+      continue;
+    }
+    if (idxTime < 0) continue;
+    if ((cols[idxField] || "").trim() === "tv_on") {
+      const ms = Date.parse((cols[idxTime] || "").trim());
+      const v = Number((cols[idxVal] || "").trim());
+      if (Number.isFinite(ms) && Number.isFinite(v)) out.push({ ms, v });
+    }
+  }
+  out.sort((a, b) => a.ms - b.ms);
+  return out;
+};
