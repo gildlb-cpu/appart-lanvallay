@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=34"></script>
+  <script src="./shared.js?v=36"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -433,6 +433,37 @@
       }
       chart.update("none");
     }
+    window.addTvSeriesToPresenceChart = function (chart, labelsMs, tvSeries) {
+      if (!chart || !chart.data || !Array.isArray(labelsMs) || !labelsMs.length) return;
+      const pts = Array.isArray(tvSeries) ? tvSeries.slice().sort((a, b) => a.ms - b.ms) : [];
+      if (!pts.length) return;
+      let idx = 0;
+      let cur = null;
+      const data = labelsMs.map(ms => {
+        while (idx < pts.length && pts[idx].ms <= ms) {
+          cur = pts[idx].v;
+          idx++;
+        }
+        return cur;
+      });
+      let ds = chart.data.datasets.find(d => d.label === "TV allumée");
+      if (!ds) {
+        ds = {
+          label: "TV allumée",
+          data: data,
+          borderColor: "#a855f7",
+          backgroundColor: "rgba(168,85,247,0.18)",
+          borderWidth: 2,
+          stepped: true,
+          pointRadius: 0,
+          spanGaps: false
+        };
+        chart.data.datasets.push(ds);
+      } else {
+        ds.data = data;
+      }
+      chart.update("none");
+    };
     refreshPilotage();
     setInterval(function () {
       const ch = charts && (charts.presence || charts.wifi || charts.presenceWifi);
