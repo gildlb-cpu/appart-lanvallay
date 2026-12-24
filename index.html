@@ -66,7 +66,7 @@
           <option value="-7d">7 j</option>
         </select>
       </label>
-      <div class="bar"><button id="zoomInBtn" type="button">Zoom +</button><button id="zoomOutBtn" type="button">Zoom -</button><button id="resetZoomBtn" type="button">Reset zoom</button></div>
+      <div class="bar"><button id="win2hBtn" type="button">Dernières 2h</button><button id="win6hBtn" type="button">Dernières 6h</button><button id="zoomInBtn" type="button">Zoom +</button><button id="zoomOutBtn" type="button">Zoom -</button><button id="resetZoomBtn" type="button">Reset zoom</button></div>
     </div>
     <div class="err" id="cErr"></div>
     <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
@@ -140,7 +140,7 @@
             zoom: {
               wheel: { enabled: true, speed: 0.08 },
               pinch: { enabled: true },
-              drag: { enabled: true, backgroundColor: "rgba(56,189,248,.16)", borderColor: "#38bdf8", borderWidth: 1 },
+              drag: { enabled: false },
               mode: "x"
             }
           }
@@ -258,12 +258,40 @@
     }
 
     document.getElementById("rangeSelect").addEventListener("change", refreshCourbes);
-    document.getElementById("zoomInBtn").addEventListener("click", function () {
-      Object.values(charts).forEach(function (ch) { if (ch && ch.zoom) ch.zoom(1.25); });
-    });
-    document.getElementById("zoomOutBtn").addEventListener("click", function () {
-      Object.values(charts).forEach(function (ch) { if (ch && ch.zoom) ch.zoom(0.8); });
-    });
+    function zoomRight(factor) {
+      Object.values(charts).forEach(function (ch) {
+        if (!ch || !ch.scales || !ch.scales.x) return;
+        const s = ch.scales.x;
+        const total = ch.data.labels.length;
+        if (total < 2) return;
+        const curMin = (typeof s.min === "number") ? s.min : 0;
+        const curMax = (typeof s.max === "number") ? s.max : total - 1;
+        const span = Math.max(4, curMax - curMin);
+        const nextSpan = Math.min(total - 1, Math.max(4, Math.round(span / factor)));
+        const maxIdx = total - 1;
+        const minIdx = Math.max(0, maxIdx - nextSpan);
+        ch.zoomScale("x", { min: minIdx, max: maxIdx }, "none");
+      });
+    }
+
+    function focusLastHours(hours) {
+      const rangeVal = document.getElementById("rangeSelect").value;
+      const rangeHours = rangeVal === "-7d" ? 168 : parseInt(rangeVal.replace(/[^0-9]/g, ""), 10) || 12;
+      const ratio = Math.min(1, hours / rangeHours);
+      Object.values(charts).forEach(function (ch) {
+        if (!ch || !ch.data || !ch.data.labels) return;
+        const total = ch.data.labels.length;
+        if (total < 2) return;
+        const maxIdx = total - 1;
+        const minIdx = Math.max(0, Math.round(maxIdx * (1 - ratio)));
+        ch.zoomScale("x", { min: minIdx, max: maxIdx }, "none");
+      });
+    }
+
+    document.getElementById("win2hBtn").addEventListener("click", function () { focusLastHours(2); });
+    document.getElementById("win6hBtn").addEventListener("click", function () { focusLastHours(6); });
+    document.getElementById("zoomInBtn").addEventListener("click", function () { zoomRight(1.4); });
+    document.getElementById("zoomOutBtn").addEventListener("click", function () { zoomRight(0.7); });
     document.getElementById("resetZoomBtn").addEventListener("click", function () {
       Object.values(charts).forEach(function (ch) { if (ch && ch.resetZoom) ch.resetZoom(); });
     });
