@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=41"></script>
+  <script src="./shared.js?v=42"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -139,7 +139,7 @@
       if (charts[id]) charts[id].destroy();
       const ch = new Chart(canvas, cfg);
       canvas.ondblclick = function () { if (ch.resetZoom) ch.resetZoom(); };
-      charts[id] = ch;
+      charts[id] = ch; if (id === "cWifi" && window.__lastTvSeries) setTimeout(() => window.__applyTvSeriesToWifiChart(window.__lastTvSeries), 50);
       return ch;
     }
 
@@ -515,6 +515,52 @@
         renderTvOnWifiCanvas(hist.tv_on);
       }
     }, 3000);
+    window.__applyTvSeriesToWifiChart = function (tvSeries) {
+      const pts = Array.isArray(tvSeries) && tvSeries.length ? tvSeries : window.__lastTvSeries;
+      if (!Array.isArray(pts) || !pts.length) return;
+      const ch = (window.__appartCharts && window.__appartCharts.cWifi)
+        ? window.__appartCharts.cWifi
+        : ((window.Chart && typeof Chart.getChart === "function") ? Chart.getChart("cWifi") : null);
+      if (!ch || !ch.data || !Array.isArray(ch.data.labels) || !ch.data.labels.length) return;
+
+      const sorted = pts.slice().sort((a, b) => a.ms - b.ms);
+      const labelMs = ch.data.labels.map(l => {
+        if (typeof l === "number") return l;
+        const m = String(l).trim().match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/);
+        if (!m) return NaN;
+        const y = new Date().getFullYear();
+        return new Date(y, Number(m[2]) - 1, Number(m[1]), Number(m[3]), Number(m[4])).getTime();
+      });
+
+      let pIdx = 0;
+      let cur = null;
+      const aligned = labelMs.map(ms => {
+        if (!Number.isFinite(ms)) return null;
+        while (pIdx < sorted.length && sorted[pIdx].ms <= ms) {
+          cur = sorted[pIdx].v;
+          pIdx++;
+        }
+        return cur;
+      });
+
+      let ds = ch.data.datasets.find(d => d.label === "TV allumée");
+      if (!ds) {
+        ds = {
+          label: "TV allumée",
+          data: aligned,
+          borderColor: "#a855f7",
+          backgroundColor: "rgba(168,85,247,0.18)",
+          borderWidth: 2,
+          stepped: true,
+          pointRadius: 0,
+          spanGaps: false
+        };
+        ch.data.datasets.push(ds);
+      } else {
+        ds.data = aligned;
+      }
+      ch.update("none");
+    };
     refreshPilotage();
     function findWifiChartInstance() {
       if (window.__appartCharts && window.__appartCharts.cWifi) {
@@ -548,7 +594,7 @@
       try {
         const r = await fetch(GAS_URL + "?action=history&range=-12h&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
         const csv = await r.text();
-        const pts = window.__parseTvSeriesFromCsv(csv);
+        const pts = window.__parseTvSeriesFromCsv(csv); if (pts.length) window.__lastTvSeries = pts;
         if (!pts.length) return;
         const labelMs = ch.data.labels.map(l => {
           if (typeof l === "number") return l;
