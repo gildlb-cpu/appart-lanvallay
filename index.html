@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=27"></script>
+  <script src="./shared.js?v=28"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -44,6 +44,16 @@
   </header>
 
   <main id="pilotage" class="active">
+    <div class="card bar">
+      <div>
+        <strong>TV Samsung (SmartThings)</strong>
+        <div class="muted" id="tvStatusText">Chargement...</div>
+      </div>
+      <div class="bar">
+        <button id="tvOnBtn" type="button">Allumer</button>
+        <button id="tvOffBtn" type="button">Éteindre</button>
+      </div>
+    </div>
     <div class="card bar">
       <div>
         <strong>Période de chauffe</strong>
@@ -393,6 +403,27 @@
       btn.disabled = false;
     });loadHeatingState();
     refreshPilotage();
+    async function refreshTv() {
+      const el = document.getElementById("tvStatusText");
+      try {
+        const st = await getTvStatus();
+        el.textContent = st.isOn ? "État : Allumée (présence probable)" : "État : Éteinte";
+      } catch (e) {
+        el.textContent = "TV : " + e.message;
+      }
+    }
+    document.getElementById("tvOnBtn").addEventListener("click", async function () {
+      const el = document.getElementById("tvStatusText");
+      el.textContent = "Envoi Allumer...";
+      try { await setTvPower(true); setTimeout(refreshTv, 2500); } catch (e) { el.textContent = "Erreur : " + e.message; }
+    });
+    document.getElementById("tvOffBtn").addEventListener("click", async function () {
+      const el = document.getElementById("tvStatusText");
+      el.textContent = "Envoi Éteindre...";
+      try { await setTvPower(false); setTimeout(refreshTv, 2500); } catch (e) { el.textContent = "Erreur : " + e.message; }
+    });
+    refreshTv();
+    setInterval(refreshTv, 60000);
     setInterval(refreshPilotage, 30000);
   </script>
 </body>

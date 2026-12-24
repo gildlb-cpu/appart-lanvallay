@@ -123,3 +123,18 @@ async function setHeatingMode(enabled) {
   if (!j || j.ok !== true) throw new Error("Réponse GAS invalide : " + txt.slice(0, 80));
   return Boolean(j.heatingMode);
 }
+
+async function getTvStatus() {
+  const r = await fetch(GAS_URL + "?action=tv_status&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
+  const j = await r.json();
+  if (!j || !j.ok) throw new Error((j && j.error) || "TV indisponible");
+  return j;
+}
+
+async function setTvPower(turnOn) {
+  const state = turnOn ? "on" : "off";
+  const r = await fetch(GAS_URL + "?action=tv_power&state=" + state + "&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
+  const j = await r.json();
+  if (!j || !j.ok) throw new Error((j && j.error) || "Commande TV échouée");
+  return j;
+}
