@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=40"></script>
+  <script src="./shared.js?v=41"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -106,6 +106,7 @@
 
   <script>
     const charts = {};
+    window.__appartCharts = charts;
     let loadedCourbes = false;
     let loadedMeteo = false;
 
@@ -516,6 +517,9 @@
     }, 3000);
     refreshPilotage();
     function findWifiChartInstance() {
+      if (window.__appartCharts && window.__appartCharts.cWifi) {
+        return window.__appartCharts.cWifi;
+      }
       if (window.Chart && typeof Chart.getChart === "function") {
         const direct = Chart.getChart("cWifi");
         if (direct) return direct;
