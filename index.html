@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=33"></script>
+  <script src="./shared.js?v=32"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -402,6 +402,37 @@
       }
       btn.disabled = false;
     });loadHeatingState();
+    function alignTvHistoryToChart(chart, labelsMs, tvSeries) {
+      if (!chart || !chart.data || !Array.isArray(labelsMs) || !labelsMs.length) return;
+      const pts = Array.isArray(tvSeries) ? tvSeries.slice().sort((a, b) => a.ms - b.ms) : [];
+      let pIdx = 0;
+      let lastVal = null;
+      const aligned = labelsMs.map(ms => {
+        while (pIdx < pts.length && pts[pIdx].ms <= ms) {
+          lastVal = pts[pIdx].v;
+          pIdx++;
+        }
+        return lastVal;
+      });
+      let ds = chart.data.datasets.find(d => d.label === "TV allumée (Influx)");
+      if (!ds) {
+        ds = {
+          label: "TV allumée (Influx)",
+          data: aligned,
+          borderColor: "#a855f7",
+          backgroundColor: "rgba(168,85,247,0.12)",
+          borderWidth: 2,
+          borderDash: [4, 3],
+          stepped: true,
+          pointRadius: 0,
+          yAxisID: chart.data.datasets[0] && chart.data.datasets[0].yAxisID ? chart.data.datasets[0].yAxisID : "y"
+        };
+        chart.data.datasets.push(ds);
+      } else {
+        ds.data = aligned;
+      }
+      chart.update("none");
+    }
     refreshPilotage();
     async function refreshTv() {
       const el = document.getElementById("tvStatusText");
