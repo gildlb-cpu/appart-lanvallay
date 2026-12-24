@@ -112,7 +112,11 @@ async function getHeatingMode() {
 }
 
 async function setHeatingMode(enabled) {
-  const r = await fetch(GAS_URL + "?action=set_heating&enabled=" + (enabled ? "1" : "0"), { cache: "no-store" });
-  const j = await r.json();
-  return Boolean(j && j.heatingMode);
+  const url = GAS_URL + "?action=set_heating&enabled=" + (enabled ? "1" : "0");
+  const r = await fetch(url, { cache: "no-store", redirect: "follow" });
+  const txt = await r.text();
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = JSON.parse(txt);
+  if (!j || j.ok !== true) throw new Error("Réponse GAS invalide");
+  return Boolean(j.heatingMode);
 }
