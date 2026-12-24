@@ -104,3 +104,15 @@ const nowVerticalLinePlugin = {
     ctx.restore();
   }
 };
+
+async function getHeatingMode() {
+  const r = await fetch(GAS_URL + "?action=get_heating", { cache: "no-store" });
+  const j = await r.json();
+  return Boolean(j && j.heatingMode);
+}
+
+async function setHeatingMode(enabled) {
+  const r = await fetch(GAS_URL + "?action=set_heating&enabled=" + (enabled ? "1" : "0"), { cache: "no-store" });
+  const j = await r.json();
+  return Boolean(j && j.heatingMode);
+}

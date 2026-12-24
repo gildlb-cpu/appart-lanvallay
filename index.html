@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=20"></script>
+  <script src="./shared.js?v=23"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -44,6 +44,13 @@
   </header>
 
   <main id="pilotage" class="active">
+    <div class="card bar">
+      <div>
+        <strong>Période de chauffe</strong>
+        <div class="muted" id="heatingStateText">Chargement...</div>
+      </div>
+      <button id="heatingToggleBtn" type="button" style="min-width:110px;font-weight:700;">--</button>
+    </div>
     <div class="card">
       <div class="direct">
         Appartement — Direct :
@@ -349,6 +356,39 @@
       }
     }
 
+    let currentHeating = false;
+    function renderHeatingBtn(on) {
+      currentHeating = Boolean(on);
+      const btn = document.getElementById("heatingToggleBtn");
+      const txt = document.getElementById("heatingStateText");
+      if (!btn || !txt) return;
+      btn.textContent = currentHeating ? "ON" : "OFF";
+      btn.style.background = currentHeating ? "linear-gradient(135deg,#ea580c,#f97316)" : "#0b1220";
+      btn.style.color = currentHeating ? "#fff" : "#94a3b8";
+      btn.style.borderColor = currentHeating ? "#f97316" : "rgba(148,163,184,.18)";
+      txt.textContent = currentHeating ? "Alertes chauffage actif (>21°C / absence)" : "Alertes chauffage désactivées";
+    }
+
+    async function loadHeatingState() {
+      try {
+        const on = await getHeatingMode();
+        renderHeatingBtn(on);
+      } catch (e) {
+        document.getElementById("heatingStateText").textContent = "Erreur état chauffage";
+      }
+    }
+
+    document.getElementById("heatingToggleBtn").addEventListener("click", async function () {
+      const btn = this;
+      btn.disabled = true;
+      try {
+        const updated = await setHeatingMode(!currentHeating);
+        renderHeatingBtn(updated);
+      } catch (_) {}
+      btn.disabled = false;
+    });
+
+    loadHeatingState();
     refreshPilotage();
     setInterval(refreshPilotage, 30000);
   </script>
