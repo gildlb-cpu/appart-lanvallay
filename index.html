@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=44"></script>
+  <script src="./shared.js?v=45"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -641,6 +641,16 @@
       } catch (_) {}
     }
     setTimeout(refreshTvHistoryOnWifiChart, 1500);
+    if (!window.__tvGuardTimer) {
+      window.__tvGuardTimer = setInterval(function () {
+        const ch = window.__appartCharts && window.__appartCharts.cWifi;
+        if (!ch || !ch.data || !Array.isArray(ch.data.datasets)) return;
+        const hasTv = ch.data.datasets.some(d => d && d.label === "TV allumée");
+        if (!hasTv && Array.isArray(window.__lastTvSeries) && window.__lastTvSeries.length && typeof window.__applyTvSeriesToWifiChart === "function") {
+          window.__applyTvSeriesToWifiChart(window.__lastTvSeries);
+        }
+      }, 15000);
+    }
     setInterval(refreshTvHistoryOnWifiChart, 120000);
     setInterval(function () {
       const ch = charts && (charts.presence || charts.wifi || charts.presenceWifi);
