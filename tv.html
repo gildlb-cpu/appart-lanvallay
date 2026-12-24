@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Station Météo TV - Lanvallay</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { margin:0; font-family:system-ui,sans-serif; background:#0b1020; color:#e5e7eb; padding:20px; }
+    .grid-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+    .kpi { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
+    .kpi .lbl { font-size:12px; color:#9ca3af; }
+    .kpi .val { font-size:26px; font-weight:700; margin-top:4px; }
+    .grid-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+    .card { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
+    canvas { max-height:260px; }
+  </style>
+</head>
+<body>
+  <h1 style="margin:0 0 14px;font-size:22px;">Station Météo — Récap instantané</h1>
+  <div class="grid-kpi" id="kpiGrid"></div>
+  <div class="grid-charts">
+    <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
+    <div class="card"><h3>Températures Int / Ext (°C)</h3><canvas id="cTemp"></canvas></div>
+    <div class="card"><h3>Humidité (%)</h3><canvas id="cHum"></canvas></div>
+    <div class="card"><h3>Présence, Wi-Fi &amp; TV</h3><canvas id="cWifi"></canvas></div>
+    <div class="card"><h3>Capteur Lux</h3><canvas id="cLux"></canvas></div>
+  </div>
+  <script src="shared.js?v=46"></script>
+  <script>
+    function parseCsv(csv) {
+      const lines = csv.split(/\r?\n/).filter(l => l.trim() && !l.startsWith("#"));
+      if (lines.length < 2) return [];
+      const hdr = lines[0].split(",");
+      const iTime = hdr.indexOf("_time"), iVal = hdr.indexOf("_value"), iField = hdr.indexOf("_field");
+      const out = [];
+      for (let i = 1; i < lines.length; i++) {
+        const c = lines[i].split(",");
+        const v = Number(c[iVal]);
+        if (c[iTime] && Number.isFinite(v)) out.push({ t: Date.parse(c[iTime]), v, f: c[iField] || "" });
+      }
+      return out;
+    }
+    function fmtLabel(ms) {
+      const d = new Date(ms);
+      const p = n => String(n).padStart(2, "0");
+      return `${p(d.getDate())}/${p(d.getMonth()+1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+    function buildChart(id, label, pts, color, stepped) {
+      const ctx = document.getElementById(id);
+      if (!ctx) return;
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: pts.map(p => fmtLabel(p.t)),
+          datasets: [{ label, data: pts.map(p => p.v), borderColor: color, borderWidth: 2, pointRadius: 0, stepped: !!stepped }]
+        },
+        options: { animation: false, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+      });
+    }
+    async function loadTvPage() {
+      if (typeof GAS_URL === "undefined") return;
+      const csv = await (await fetch(`${GAS_URL}?action=history&range=-12h&_t=${Date.now()}`, { cache: "no-store" })).text();
+      const rows = parseCsv(csv);
+      const by = f => rows.filter(r => r.f === f).sort((a,b) => a.t - b.t);
+      const co2 = by("co2"), temp = by("temperature"), tempExt = by("temp_ext"), hum = by("humidity"), lux = by("luminosite_lux"), pres = by("presence"), tv = by("tv_on");
+      const last = arr => arr.length ? arr[arr.length - 1].v : "—";
+      const kpis = [
+        ["CO2", `${last(co2)} ppm`],
+        ["Temp. Int", `${last(temp)} °C`],
+        ["Temp. Ext", `${last(tempExt)} °C`],
+        ["Humidité", `${last(hum)} %`],
+        ["Luminosité", `${last(lux)} lx`],
+        ["Présence", last(pres) === 1 ? "Oui" : (last(pres) === 0 ? "Non" : "—")],
+        ["TV", last(tv) === 1 ? "Allumée" : (last(tv) === 0 ? "Éteinte" : "—")]
+      ];
+      document.getElementById("kpiGrid").innerHTML = kpis.map(([l,v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+      buildChart("cCo2", "CO2", co2, "#f43f5e", false);
+      buildChart("cTemp", "Temp Int", temp, "#38bdf8", false);
+      buildChart("cHum", "Humidité", hum, "#10b981", false);
+      buildChart("cWifi", "TV allumée", tv, "#a855f7", true);
+      buildChart("cLux", "Lux", lux, "#f59e0b", false);
+    }
+    loadTvPage();
+    setInterval(loadTvPage, 60000);
+  </script>
+</body>
+</html>

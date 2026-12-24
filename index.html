@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=45"></script>
+  <script src="./shared.js?v=46"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -83,7 +83,7 @@
           <option value="-7d">7 j</option>
         </select>
       </label>
-      <div class="bar"><button id="win2hBtn" type="button">Dernières 2h</button><button id="win6hBtn" type="button">Dernières 6h</button><button id="zoomInBtn" type="button">Zoom +</button><button id="zoomOutBtn" type="button">Zoom -</button><button id="resetZoomBtn" type="button">Reset zoom</button></div>
+      <div class="bar"><button id="win2hBtn" type="button">Dernières 2h</button><button id="win6hBtn" type="button">Dernières 6h</button><button id="zoomInBtn" type="button">Zoom +</button><button id="zoomOutBtn" type="button">Zoom -</button><button id="resetZoomBtn" type="button">Reset zoom</button> <button type="button" onclick="lancerStationMeteoTv()">Station météo TV</button></div>
     </div>
     <div class="err" id="cErr"></div>
     <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
@@ -568,6 +568,12 @@
         ds.data = aligned;
       }
       ch.update("none");
+    };
+    window.lancerStationMeteoTv = async function () {
+      if (typeof GAS_URL === "undefined") return;
+      try {
+        await fetch(`${GAS_URL}?action=tv_meteo&_t=${Date.now()}`, { cache: "no-store", mode: "no-cors" });
+      } catch (_) {}
     };
     refreshPilotage();
     function findWifiChartInstance() {
