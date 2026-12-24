@@ -157,7 +157,7 @@
       const keys = Array.from(map.keys()).sort(function (a, b) { return a - b; });
       return keys.map(function (ms) {
         return {
-          t: new Date(ms).toLocaleString("fr-FR", { day: "2-digit", hour: "2-digit", minute: "2-digit" }),
+          t: new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", ""),
           v: map.get(ms)
         };
       });
@@ -172,7 +172,7 @@
       });
       const times = Array.from(timeSet).sort(function (a, b) { return a - b; });
       return {
-        labels: times.map(function (ms) { return new Date(ms).toLocaleString("fr-FR", { day: "2-digit", hour: "2-digit", minute: "2-digit" }); }),
+        labels: times.map(function (ms) { return new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", ""); }),
         values: maps.map(function (m) { return times.map(function (ms) { return m.has(ms) ? m.get(ms) : null; }); })
       };
     }
@@ -286,7 +286,7 @@
 
         const h = m.hourly || {};
         const times = h.time || [];
-        const labels = times.map(function (t) { return t.slice(5).replace("T", " "); });
+        const labels = times.map(function (t) { const p = t.split("T"); const d = p[0].split("-"); return d[2] + "/" + d[1] + " " + p[1].slice(0, 5); });
         const nowMs = Date.now();
         let nowIdx = 0;
         let bestDiff = Infinity;
