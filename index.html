@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=33"></script>
+  <script src="./shared.js?v=34"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -434,6 +434,12 @@
       chart.update("none");
     }
     refreshPilotage();
+    setInterval(function () {
+      const ch = charts && (charts.presence || charts.wifi || charts.presenceWifi);
+      if (ch && window.__lastHistory && window.__lastHistory.tv_on) {
+        alignTvHistoryToChart(ch, window.__lastHistoryMs || [], window.__lastHistory.tv_on);
+      }
+    }, 5000);
     async function refreshTv() {
       const el = document.getElementById("tvStatusText");
       try {
