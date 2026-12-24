@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=43"></script>
+  <script src="./shared.js?v=44"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -602,7 +602,7 @@
       try {
         const r = await fetch(GAS_URL + "?action=history&range=-12h&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
         const csv = await r.text();
-        const pts = window.__parseTvSeriesFromCsv(csv); window.__tvDebug = { step: "fetched", count: pts.length, at: Date.now() }; if (pts.length) window.__lastTvSeries = pts;
+        const pts = window.__parseTvSeriesFromCsv(csv); window.__tvDebug = { step: "fetched", count: pts.length, at: Date.now() }; if (pts.length) { window.__lastTvSeries = pts; if (typeof window.__applyTvSeriesToWifiChart === "function") window.__applyTvSeriesToWifiChart(pts); }
         if (!pts.length) return;
         const labelMs = ch.data.labels.map(l => {
           if (typeof l === "number") return l;
