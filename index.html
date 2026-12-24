@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=25"></script>
+  <script src="./shared.js?v=26"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -380,15 +380,18 @@
 
     document.getElementById("heatingToggleBtn").addEventListener("click", async function () {
       const btn = this;
+      const txt = document.getElementById("heatingStateText");
       btn.disabled = true;
+      if (txt) txt.textContent = "Mise à jour...";
       try {
+        if (typeof setHeatingMode !== "function") throw new Error("setHeatingMode introuvable");
         const updated = await setHeatingMode(!currentHeating);
         renderHeatingBtn(updated);
-      } catch (_) {}
+      } catch (e) {
+        if (txt) txt.textContent = "Erreur clic : " + (e && e.message ? e.message : e);
+      }
       btn.disabled = false;
-    });
-
-    loadHeatingState();
+    });loadHeatingState();
     refreshPilotage();
     setInterval(refreshPilotage, 30000);
   </script>
