@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=39"></script>
+  <script src="./shared.js?v=40"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -515,9 +515,31 @@
       }
     }, 3000);
     refreshPilotage();
+    function findWifiChartInstance() {
+      if (window.Chart && typeof Chart.getChart === "function") {
+        const direct = Chart.getChart("cWifi");
+        if (direct) return direct;
+      }
+      const canvas = document.getElementById("cWifi");
+      if (canvas && canvas.__chart__) return canvas.__chart__;
+      const pools = [window.charts, window.CHART_INSTANCES, window._charts];
+      for (const p of pools) {
+        if (!p) continue;
+        const vals = Array.isArray(p) ? p : Object.values(p);
+        const found = vals.find(c => c && (c.canvas?.id === "cWifi" || c.ctx?.canvas?.id === "cWifi"));
+        if (found) return found;
+      }
+      if (window.Chart && Chart.instances) {
+        const vals = Array.isArray(Chart.instances) ? Chart.instances : Object.values(Chart.instances);
+        const found = vals.find(c => c && (c.canvas?.id === "cWifi" || c.ctx?.canvas?.id === "cWifi"));
+        if (found) return found;
+      }
+      return null;
+    }
+
     async function refreshTvHistoryOnWifiChart() {
       if (typeof GAS_URL === "undefined" || typeof window.__parseTvSeriesFromCsv !== "function") return;
-      const ch = (window.Chart && typeof Chart.getChart === "function") ? Chart.getChart("cWifi") : null;
+      const ch = findWifiChartInstance();
       if (!ch || !ch.data || !Array.isArray(ch.data.labels) || !ch.data.labels.length) return;
       try {
         const r = await fetch(GAS_URL + "?action=history&range=-12h&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
@@ -526,7 +548,7 @@
         if (!pts.length) return;
         const labelMs = ch.data.labels.map(l => {
           if (typeof l === "number") return l;
-          const m = String(l).match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/);
+          const m = String(l).trim().match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/);
           if (!m) return NaN;
           const y = new Date().getFullYear();
           return new Date(y, Number(m[2]) - 1, Number(m[1]), Number(m[3]), Number(m[4])).getTime();
