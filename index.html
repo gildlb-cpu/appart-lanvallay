@@ -6,7 +6,7 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=42"></script>
+  <script src="./shared.js?v=43"></script>
   <style>
     :root {
       --bg:#090d16;
@@ -139,7 +139,15 @@
       if (charts[id]) charts[id].destroy();
       const ch = new Chart(canvas, cfg);
       canvas.ondblclick = function () { if (ch.resetZoom) ch.resetZoom(); };
-      charts[id] = ch; if (id === "cWifi" && window.__lastTvSeries) setTimeout(() => window.__applyTvSeriesToWifiChart(window.__lastTvSeries), 50);
+      charts[id] = ch;
+    window.__tvDebug = window.__tvDebug || { step: "init" };
+    if (window.__lastTvSeries && window.__lastTvSeries.length) {
+      setTimeout(function () {
+        if (typeof window.__applyTvSeriesToWifiChart === "function") {
+          window.__applyTvSeriesToWifiChart(window.__lastTvSeries);
+        }
+      }, 120);
+    } if (id === "cWifi" && window.__lastTvSeries) setTimeout(() => window.__applyTvSeriesToWifiChart(window.__lastTvSeries), 50);
       return ch;
     }
 
@@ -594,7 +602,7 @@
       try {
         const r = await fetch(GAS_URL + "?action=history&range=-12h&_t=" + Date.now(), { cache: "no-store", redirect: "follow" });
         const csv = await r.text();
-        const pts = window.__parseTvSeriesFromCsv(csv); if (pts.length) window.__lastTvSeries = pts;
+        const pts = window.__parseTvSeriesFromCsv(csv); window.__tvDebug = { step: "fetched", count: pts.length, at: Date.now() }; if (pts.length) window.__lastTvSeries = pts;
         if (!pts.length) return;
         const labelMs = ch.data.labels.map(l => {
           if (typeof l === "number") return l;
