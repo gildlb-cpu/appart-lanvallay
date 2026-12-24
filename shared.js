@@ -84,7 +84,7 @@ async function fetchMeteo48h(lat, lon) {
 
 const nowVerticalLinePlugin = {
   id: "nowVerticalLine",
-  afterDatasetsDraw: function (chart, _args, opts) {
+  afterDatasetsDraw(chart, _args, opts) {
     const idx = opts && typeof opts.index === "number" ? opts.index : -1;
     if (idx < 0) return;
     const xScale = chart.scales.x;
@@ -95,14 +95,12 @@ const nowVerticalLinePlugin = {
     const ctx = chart.ctx;
     ctx.save();
     ctx.beginPath();
+    ctx.setLineDash([4, 4]);
     ctx.moveTo(x, area.top);
     ctx.lineTo(x, area.bottom);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
     ctx.stroke();
-    ctx.fillStyle = "#ef4444";
-    ctx.font = "600 11px system-ui, sans-serif";
-    ctx.fillText("Maintenant", Math.min(x + 6, area.right - 64), area.top + 14);
     ctx.restore();
   }
 };
