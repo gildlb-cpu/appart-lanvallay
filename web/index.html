@@ -6,10 +6,10 @@
   <title>Lanvallay — Supervision</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
-  <script src="./shared.js?v=2.0.0"></script>
+  <script src="./shared.js?v=2.1.0"></script>
   <style>
     :root { --bg:#090d16; --card:linear-gradient(180deg, rgba(24,33,52,.92) 0%, rgba(15,21,34,.96) 100%); --line:rgba(148,163,184,.18); --txt:#f1f5f9; --mut:#94a3b8; }
-    * { box-sizing:border-box; }
+    *, *::before, *::after { box-sizing:border-box; }
     body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:radial-gradient(circle at top, #132038 0%, var(--bg) 55%); color:var(--txt); }
     header { position:sticky; top:0; z-index:10; backdrop-filter:blur(10px); background:rgba(9,13,22,.82); border-bottom:1px solid var(--line); padding:10px 12px; }
     .tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:980px; margin:0 auto; }
@@ -24,6 +24,10 @@
     .direct { font-size:16px; line-height:1.65; }
     .muted { color:var(--mut); font-size:13px; margin-top:6px; }
     .err { color:#fb7185; font-size:13px; margin-top:6px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px; }
+    .kpi-box { background:rgba(11,18,32,.85); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+    .kpi-lbl { font-size:12px; color:var(--mut); }
+    .kpi-val { font-size:20px; font-weight:700; margin-top:4px; }
     canvas { width:100% !important; height:250px !important; touch-action:none; }
   </style>
 </head>
@@ -35,7 +39,16 @@
       <button class="tab" data-tab="meteo" type="button">Météo 48h</button>
     </div>
   </header>
+
   <main id="pilotage" class="active">
+    <div class="kpi-grid" id="kpiInstant">
+      <div class="kpi-box"><div class="kpi-lbl">CO2</div><div class="kpi-val" id="kCo2">--</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">Hygro Int / Ext</div><div class="kpi-val" id="kHum">--</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">Pluie</div><div class="kpi-val" id="kRain">--</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">Temp. Int</div><div class="kpi-val" id="kTempIn">--</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">Temp. Ext</div><div class="kpi-val" id="kTempOut">--</div></div>
+      <div class="kpi-box"><div class="kpi-lbl">Ressentie</div><div class="kpi-val" id="kFeels">--</div></div>
+    </div>
     <div class="card bar">
       <div><strong>TV Samsung (SmartThings)</strong><div class="muted" id="tvStatusText">Chargement...</div></div>
       <div class="bar"><button id="tvOnBtn" type="button">Allumer</button><button id="tvOffBtn" type="button">Éteindre</button></div>
@@ -50,6 +63,7 @@
       <div class="err" id="pErr"></div>
     </div>
   </main>
+
   <main id="courbes">
     <div class="card bar">
       <label>Historique
@@ -71,12 +85,19 @@
     <div class="card"><h3>Présence, Wi-Fi &amp; TV</h3><canvas id="cWifi"></canvas></div>
     <div class="card"><h3>Capteur Lux</h3><canvas id="cLux"></canvas></div>
   </main>
+
   <main id="meteo">
-    <div class="card bar"><label>Ville bretonne <select id="citySelect"></select></label></div>
+    <div class="card bar">
+      <label for="citySelect">Ville bretonne
+        <select id="citySelect"></select>
+      </label>
+    </div>
     <div class="err" id="mErr"></div>
-    <div class="card"><h3>Pluie prévue (mm et %) — 48h</h3><canvas id="mRain"></canvas></div>
-    <div class="card"><h3>Ensoleillement prévu (min/h) — 48h</h3><canvas id="mSun"></canvas></div>
+    <div class="card"><h3>Pluie : mesurée (-24h) &amp; prévue (+24h)</h3><canvas id="mRain"></canvas></div>
+    <div class="card"><h3>Températures : Int / Ext / Ressentie / Prévue</h3><canvas id="mTemp"></canvas></div>
+    <div class="card"><h3>Ensoleillement : Lux mesuré &amp; Soleil prévu (min/h)</h3><canvas id="mSun"></canvas></div>
   </main>
+
   <script>
     const charts = {};
     let loadedCourbes = false, loadedMeteo = false, currentHeating = false;
@@ -141,18 +162,52 @@
       return { labels: times.map(fmtLocal), values: maps.map(m => times.map(ms => m.has(ms) ? m.get(ms) : null)) };
     }
 
+    const citySelect = document.getElementById("citySelect");
+    (window.VILLES_BRETONNES || []).forEach((v, idx) => {
+      const opt = document.createElement("option");
+      opt.value = v.lat + "," + v.lon;
+      opt.textContent = v.nom;
+      if (idx === 0) opt.selected = true;
+      citySelect.appendChild(opt);
+    });
+    citySelect.addEventListener("change", () => {
+      refreshMeteo();
+      refreshPilotage();
+    });
+
     async function refreshPilotage() {
       const errEl = document.getElementById("pErr");
       try {
         const data = await fetchInfluxAll("-1h");
         const co2 = lastPoint(pickField(data, ["co2"]));
         const temp = lastPoint(pickField(data, ["temperature"]));
+        const tempExt = lastPoint(pickField(data, ["temp_ext"]));
         const hum = lastPoint(pickField(data, ["humidity"]));
+        const humExt = lastPoint(pickField(data, ["hum_ext"]));
+        const rain = lastPoint(pickField(data, ["pluie_mm"]));
         const pres = lastPoint(pickField(data, ["presence"]));
+
         document.getElementById("pCo2").textContent = co2 ? Math.round(co2.v) + " ppm" : "-- ppm";
         document.getElementById("pTempHum").textContent = (temp && hum) ? temp.v.toFixed(1) + " °C / " + Math.round(hum.v) + " %" : "--";
         document.getElementById("pPresence").textContent = pres ? (pres.v >= 1 ? "Présent (1)" : "Absent (0)") : "--";
         if (co2) document.getElementById("pMeta").textContent = "Mise à jour : " + new Date(co2.ms).toLocaleTimeString("fr-FR");
+
+        document.getElementById("kCo2").textContent = co2 ? Math.round(co2.v) + " ppm" : "--";
+        document.getElementById("kHum").textContent = (hum || humExt)
+          ? `${hum ? Math.round(hum.v) + "%" : "--"} / ${humExt ? Math.round(humExt.v) + "%" : "--"}`
+          : "--";
+        document.getElementById("kRain").textContent = rain ? rain.v.toFixed(1) + " mm" : "0.0 mm";
+        document.getElementById("kTempIn").textContent = temp ? temp.v.toFixed(1) + " °C" : "--";
+        document.getElementById("kTempOut").textContent = tempExt ? tempExt.v.toFixed(1) + " °C" : "--";
+
+        const [lat, lon] = (citySelect.value || "48.4539,-2.0500").split(",").map(Number);
+        const mh = (await fetchMeteo48h(lat, lon)).hourly || {};
+        const nowIdx = (mh.time || []).findIndex(t => Date.parse(t) >= Date.now());
+        const feels = nowIdx >= 0 && mh.apparent_temperature ? mh.apparent_temperature[nowIdx] : null;
+        document.getElementById("kFeels").textContent = (feels !== null && feels !== undefined) ? Number(feels).toFixed(1) + " °C" : "--";
+        if (!rain && nowIdx >= 0 && mh.precipitation) {
+          document.getElementById("kRain").textContent = Number(mh.precipitation[nowIdx] || 0).toFixed(1) + " mm (prév.)";
+        }
         errEl.textContent = "";
       } catch (e) { errEl.textContent = "Lecture impossible : " + e.message; }
     }
@@ -204,30 +259,97 @@
     document.getElementById("resetZoomBtn").addEventListener("click", () => Object.values(charts).forEach(ch => ch?.resetZoom?.()));
 
     window.lancerStationMeteoTv = async function () {
-      try { await fetch(GAS_URL + "?action=tv_meteo&_t=" + Date.now(), { cache: "no-store", mode: "no-cors" }); } catch (_) {}
+      const errEl = document.getElementById("cErr");
+      try {
+        await setTvPower(true);
+        try { await fetch(GAS_URL + "?action=tv_meteo&_t=" + Date.now(), { cache: "no-store", mode: "no-cors" }); } catch (_) {}
+        const win = window.open("./tv.html", "_blank", "noopener,noreferrer");
+        if (!win) {
+          setTimeout(() => { window.location.href = "./tv.html"; }, 600);
+        }
+      } catch (e) {
+        if (errEl) errEl.textContent = "Allumage TV impossible : " + e.message;
+      }
     };
-
-    const citySelect = document.getElementById("citySelect");
-    (window.VILLES_BRETONNES || []).forEach(v => {
-      const opt = document.createElement("option");
-      opt.value = v.lat + "," + v.lon; opt.textContent = v.nom;
-      citySelect.appendChild(opt);
-    });
-    citySelect.addEventListener("change", refreshMeteo);
 
     async function refreshMeteo() {
       const errEl = document.getElementById("mErr");
       try {
-        const [lat, lon] = citySelect.value.split(",").map(Number);
-        const h = (await fetchMeteo48h(lat, lon)).hourly || {};
+        const [lat, lon] = (citySelect.value || "48.4539,-2.0500").split(",").map(Number);
+        const [meteo, influx] = await Promise.all([
+          fetchMeteo48h(lat, lon),
+          fetchInfluxAll("-24h").catch(() => ({}))
+        ]);
         loadedMeteo = true;
+        const h = meteo.hourly || {};
         const times = h.time || [];
-        const labels = times.map(t => { const [d, hr] = t.split("T"); const [, m, day] = d.split("-"); return `${day}/${m} ${hr.slice(0,5)}`; });
         const nowMs = Date.now();
-        let nowIdx = 0, bestDiff = Infinity;
-        times.forEach((t, i) => { const d = Math.abs(Date.parse(t) - nowMs); if (d < bestDiff) { bestDiff = d; nowIdx = i; } });
-        makeChart("mRain", { type: "bar", plugins: [nowVerticalLinePlugin], data: { labels, datasets: [{ label: "Pluie (mm)", data: h.precipitation || [], backgroundColor: "rgba(56,189,248,.75)", borderRadius: 4, yAxisID: "y" }, { type: "line", label: "Probabilité (%)", data: h.precipitation_probability || [], borderColor: "#f59e0b", tension: 0.3, borderWidth: 2, pointRadius: 0, yAxisID: "y1" }] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { nowVerticalLine: { index: nowIdx }, legend: { labels: { color: "#cbd5e1" } } }, scales: { x: { ticks: { maxTicksLimit: 10, color: "#94a3b8" } }, y: { position: "left", ticks: { color: "#94a3b8" } }, y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: "#94a3b8" } } } } });
-        makeChart("mSun", { type: "bar", plugins: [nowVerticalLinePlugin], data: { labels, datasets: [{ label: "Soleil (min/h)", data: (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60)), backgroundColor: "rgba(250,204,21,.8)", borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { nowVerticalLine: { index: nowIdx }, legend: { labels: { color: "#cbd5e1" } } }, scales: { x: { ticks: { maxTicksLimit: 10, color: "#94a3b8" } }, y: { min: 0, max: 60, ticks: { color: "#94a3b8" } } } } });
+
+        const rainComb = buildCombinedTimeline(pickField(influx, ["pluie_mm"]), times, h.precipitation || [], nowMs);
+        makeChart("mRain", {
+          type: "bar",
+          plugins: [nowVerticalLinePlugin],
+          data: {
+            labels: rainComb.labels,
+            datasets: [
+              { label: "Pluie mesurée (mm)", data: rainComb.obs, backgroundColor: "rgba(34,197,94,.8)", borderRadius: 3 },
+              { label: "Pluie prévue (mm)", data: rainComb.fc, backgroundColor: "rgba(56,189,248,.7)", borderRadius: 3 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { nowVerticalLine: { index: rainComb.nowIdx }, legend: { labels: { color: "#cbd5e1" } } } }
+        });
+
+        const tExtComb = buildCombinedTimeline(pickField(influx, ["temp_ext"]), times, h.temperature_2m || [], nowMs);
+        const intMap = new Map((pickField(influx, ["temperature"]) || []).map(p => [Math.floor(p.ms / 3600000) * 3600000, p.v]));
+        const feelsMap = new Map(times.map((t, i) => [Date.parse(t), h.apparent_temperature ? h.apparent_temperature[i] : null]));
+        const timeMsList = times.map(t => Date.parse(t));
+        const tIntAligned = tExtComb.labels.map((lbl) => {
+          const i = timeMsList.findIndex(ms => fmtLocal(ms) === lbl);
+          const hourMs = i >= 0 ? Math.floor(timeMsList[i] / 3600000) * 3600000 : null;
+          return hourMs !== null && intMap.has(hourMs) ? intMap.get(hourMs) : null;
+        });
+        const feelsAligned = tExtComb.labels.map((lbl) => {
+          const i = timeMsList.findIndex(ms => fmtLocal(ms) === lbl);
+          return i >= 0 ? feelsMap.get(timeMsList[i]) ?? null : null;
+        });
+        makeChart("mTemp", {
+          type: "line",
+          plugins: [nowVerticalLinePlugin],
+          data: {
+            labels: tExtComb.labels,
+            datasets: [
+              { label: "Int mesurée (°C)", data: tIntAligned, borderColor: "#38bdf8", spanGaps: true, pointRadius: 0 },
+              { label: "Ext mesurée (°C)", data: tExtComb.obs, borderColor: "#fb923c", spanGaps: true, pointRadius: 0 },
+              { label: "Ressentie (°C)", data: feelsAligned, borderColor: "#c084fc", borderDash: [4, 4], spanGaps: true, pointRadius: 0 },
+              { label: "Prévue (°C)", data: tExtComb.fc, borderColor: "#facc15", spanGaps: true, pointRadius: 0 }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { nowVerticalLine: { index: tExtComb.nowIdx }, legend: { labels: { color: "#cbd5e1" } } } }
+        });
+
+        const sunMin = (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60));
+        const sunComb = buildCombinedTimeline(pickField(influx, ["luminosite_lux", "lux"]), times, sunMin, nowMs);
+        makeChart("mSun", {
+          type: "line",
+          plugins: [nowVerticalLinePlugin],
+          data: {
+            labels: sunComb.labels,
+            datasets: [
+              { type: "bar", label: "Soleil prévu (min/h)", data: sunComb.fc, backgroundColor: "rgba(250,204,21,.65)", yAxisID: "y" },
+              { type: "line", label: "Lux mesuré", data: sunComb.obs, borderColor: "#38bdf8", pointRadius: 0, spanGaps: true, yAxisID: "y1" }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: { nowVerticalLine: { index: sunComb.nowIdx }, legend: { labels: { color: "#cbd5e1" } } },
+            scales: {
+              y: { position: "left", min: 0, max: 60, ticks: { color: "#94a3b8" } },
+              y1: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: "#94a3b8" } }
+            }
+          }
+        });
         errEl.textContent = "";
       } catch (e) { errEl.textContent = "Météo indisponible : " + e.message; }
     }
