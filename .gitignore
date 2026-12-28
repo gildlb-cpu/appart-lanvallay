@@ -1,0 +1,9 @@
+esp32/secrets.h
+secrets.h
+*.bin
+build/
+.DS_Store
+Thumbs.db
+*.gdoc
+*.gsheet
+*.gslides

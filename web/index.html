@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lanvallay — Supervision</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+  <script src="./shared.js?v=2.0.0"></script>
+  <style>
+    :root { --bg:#090d16; --card:linear-gradient(180deg, rgba(24,33,52,.92) 0%, rgba(15,21,34,.96) 100%); --line:rgba(148,163,184,.18); --txt:#f1f5f9; --mut:#94a3b8; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:radial-gradient(circle at top, #132038 0%, var(--bg) 55%); color:var(--txt); }
+    header { position:sticky; top:0; z-index:10; backdrop-filter:blur(10px); background:rgba(9,13,22,.82); border-bottom:1px solid var(--line); padding:10px 12px; }
+    .tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:980px; margin:0 auto; }
+    .tab { border:1px solid var(--line); background:rgba(15,23,42,.8); color:var(--mut); padding:10px; border-radius:10px; font-weight:600; cursor:pointer; }
+    .tab.active { background:linear-gradient(135deg,#0284c7,#38bdf8); border-color:transparent; color:#06101d; }
+    main { max-width:980px; margin:14px auto; padding:0 12px 32px; display:none; }
+    main.active { display:block; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:14px; box-shadow:0 10px 30px rgba(0,0,0,.28); }
+    .card h3 { margin:0 0 10px; font-size:14px; font-weight:600; color:#e2e8f0; }
+    .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+    select, button { background:#0b1220; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:14px; cursor:pointer; }
+    .direct { font-size:16px; line-height:1.65; }
+    .muted { color:var(--mut); font-size:13px; margin-top:6px; }
+    .err { color:#fb7185; font-size:13px; margin-top:6px; }
+    canvas { width:100% !important; height:250px !important; touch-action:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="tabs">
+      <button class="tab active" data-tab="pilotage" type="button">Pilotage</button>
+      <button class="tab" data-tab="courbes" type="button">Courbes</button>
+      <button class="tab" data-tab="meteo" type="button">Météo 48h</button>
+    </div>
+  </header>
+  <main id="pilotage" class="active">
+    <div class="card bar">
+      <div><strong>TV Samsung (SmartThings)</strong><div class="muted" id="tvStatusText">Chargement...</div></div>
+      <div class="bar"><button id="tvOnBtn" type="button">Allumer</button><button id="tvOffBtn" type="button">Éteindre</button></div>
+    </div>
+    <div class="card bar">
+      <div><strong>Période de chauffe</strong><div class="muted" id="heatingStateText">Chargement...</div></div>
+      <button id="heatingToggleBtn" type="button" style="min-width:110px;font-weight:700;">--</button>
+    </div>
+    <div class="card">
+      <div class="direct">Appartement — Direct : CO2 : <strong id="pCo2">-- ppm</strong>, Temp / Hum : <strong id="pTempHum">--</strong>, Présence : <strong id="pPresence">--</strong></div>
+      <div class="muted" id="pMeta">Mise à jour : --</div>
+      <div class="err" id="pErr"></div>
+    </div>
+  </main>
+  <main id="courbes">
+    <div class="card bar">
+      <label>Historique
+        <select id="rangeSelect"><option value="-12h" selected>12 h</option><option value="-24h">24 h</option><option value="-48h">48 h</option><option value="-7d">7 j</option></select>
+      </label>
+      <div class="bar">
+        <button id="win2hBtn" type="button">Dernières 2h</button>
+        <button id="win6hBtn" type="button">Dernières 6h</button>
+        <button id="zoomInBtn" type="button">Zoom +</button>
+        <button id="zoomOutBtn" type="button">Zoom -</button>
+        <button id="resetZoomBtn" type="button">Reset zoom</button>
+        <button type="button" onclick="lancerStationMeteoTv()">Station météo TV</button>
+      </div>
+    </div>
+    <div class="err" id="cErr"></div>
+    <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
+    <div class="card"><h3>Températures Int / Ext (°C)</h3><canvas id="cTemp"></canvas></div>
+    <div class="card"><h3>Hygrométrie Int / Ext (%)</h3><canvas id="cHum"></canvas></div>
+    <div class="card"><h3>Présence, Wi-Fi &amp; TV</h3><canvas id="cWifi"></canvas></div>
+    <div class="card"><h3>Capteur Lux</h3><canvas id="cLux"></canvas></div>
+  </main>
+  <main id="meteo">
+    <div class="card bar"><label>Ville bretonne <select id="citySelect"></select></label></div>
+    <div class="err" id="mErr"></div>
+    <div class="card"><h3>Pluie prévue (mm et %) — 48h</h3><canvas id="mRain"></canvas></div>
+    <div class="card"><h3>Ensoleillement prévu (min/h) — 48h</h3><canvas id="mSun"></canvas></div>
+  </main>
+  <script>
+    const charts = {};
+    let loadedCourbes = false, loadedMeteo = false, currentHeating = false;
+
+    try {
+      const zp = window.ChartZoom || window["chartjs-plugin-zoom"];
+      if (window.Chart && zp) Chart.register(zp);
+    } catch (_) {}
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      document.querySelectorAll("main").forEach(m => m.classList.toggle("active", m.id === name));
+      if (name === "courbes" && !loadedCourbes) refreshCourbes();
+      if (name === "meteo" && !loadedMeteo) refreshMeteo();
+    }
+    document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+
+    function areaGrad(ctx, hex, alpha) {
+      const g = ctx.createLinearGradient(0, 0, 0, 240);
+      g.addColorStop(0, hex + alpha);
+      g.addColorStop(1, hex + "00");
+      return g;
+    }
+
+    function makeChart(id, cfg) {
+      const canvas = document.getElementById(id);
+      if (charts[id]) charts[id].destroy();
+      const ch = new Chart(canvas, cfg);
+      canvas.ondblclick = () => { if (ch.resetZoom) ch.resetZoom(); };
+      charts[id] = ch;
+      return ch;
+    }
+
+    function zoomOpts() {
+      return {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { labels: { color: "#cbd5e1", usePointStyle: true, boxWidth: 8 } },
+          tooltip: { backgroundColor: "rgba(9,13,22,.92)", borderColor: "rgba(148,163,184,.25)", borderWidth: 1 },
+          zoom: { limits: { x: { minRange: 5 } }, pan: { enabled: true, mode: "x", threshold: 6 }, zoom: { wheel: { enabled: true, speed: 0.08 }, pinch: { enabled: true }, drag: { enabled: false }, mode: "x" } }
+        },
+        scales: {
+          x: { grid: { color: "rgba(148,163,184,.08)" }, ticks: { maxTicksLimit: 7, color: "#94a3b8" } },
+          y: { grid: { color: "rgba(148,163,184,.08)" }, ticks: { color: "#94a3b8" } }
+        }
+      };
+    }
+
+    function fmtLocal(ms) {
+      return new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+    }
+
+    function alignMultiSeries(seriesList) {
+      const timeSet = new Set();
+      const maps = seriesList.map(arr => {
+        const m = new Map();
+        (arr || []).forEach(p => { m.set(p.ms, p.v); timeSet.add(p.ms); });
+        return m;
+      });
+      const times = Array.from(timeSet).sort((a, b) => a - b);
+      return { labels: times.map(fmtLocal), values: maps.map(m => times.map(ms => m.has(ms) ? m.get(ms) : null)) };
+    }
+
+    async function refreshPilotage() {
+      const errEl = document.getElementById("pErr");
+      try {
+        const data = await fetchInfluxAll("-1h");
+        const co2 = lastPoint(pickField(data, ["co2"]));
+        const temp = lastPoint(pickField(data, ["temperature"]));
+        const hum = lastPoint(pickField(data, ["humidity"]));
+        const pres = lastPoint(pickField(data, ["presence"]));
+        document.getElementById("pCo2").textContent = co2 ? Math.round(co2.v) + " ppm" : "-- ppm";
+        document.getElementById("pTempHum").textContent = (temp && hum) ? temp.v.toFixed(1) + " °C / " + Math.round(hum.v) + " %" : "--";
+        document.getElementById("pPresence").textContent = pres ? (pres.v >= 1 ? "Présent (1)" : "Absent (0)") : "--";
+        if (co2) document.getElementById("pMeta").textContent = "Mise à jour : " + new Date(co2.ms).toLocaleTimeString("fr-FR");
+        errEl.textContent = "";
+      } catch (e) { errEl.textContent = "Lecture impossible : " + e.message; }
+    }
+
+    async function refreshCourbes() {
+      const errEl = document.getElementById("cErr");
+      try {
+        const data = await fetchInfluxAll(document.getElementById("rangeSelect").value);
+        loadedCourbes = true;
+        const co2 = (pickField(data, ["co2"]) || []).map(p => ({ t: fmtLocal(p.ms), v: p.v }));
+        const tAligned = alignMultiSeries([pickField(data, ["temperature"]), pickField(data, ["temp_ext"])]);
+        const hAligned = alignMultiSeries([pickField(data, ["humidity"]), pickField(data, ["hum_ext"])]);
+        const wAligned = alignMultiSeries([pickField(data, ["presence"]), pickField(data, ["wifi_actif", "wifi_non_permanent"]), pickField(data, ["tv_on"])]);
+        const lux = (pickField(data, ["luminosite_lux"]) || []).map(p => ({ t: fmtLocal(p.ms), v: p.v }));
+
+        makeChart("cCo2", { type: "line", data: { labels: co2.map(d => d.t), datasets: [{ label: "CO2", data: co2.map(d => d.v), borderColor: "#fb7185", backgroundColor: areaGrad(document.getElementById("cCo2").getContext("2d"), "#fb7185", "40"), fill: true, tension: 0.25, borderWidth: 2, pointRadius: 0 }] }, options: zoomOpts() });
+        makeChart("cTemp", { type: "line", data: { labels: tAligned.labels, datasets: [{ label: "Temp Int", data: tAligned.values[0], borderColor: "#38bdf8", backgroundColor: areaGrad(document.getElementById("cTemp").getContext("2d"), "#38bdf8", "2e"), fill: true, tension: 0.25, borderWidth: 2, pointRadius: 0, spanGaps: true }, { label: "Temp Ext", data: tAligned.values[1], borderColor: "#fb923c", tension: 0.25, borderWidth: 2, pointRadius: 0, spanGaps: true }] }, options: zoomOpts() });
+        makeChart("cHum", { type: "line", data: { labels: hAligned.labels, datasets: [{ label: "Hygro Int", data: hAligned.values[0], borderColor: "#34d399", backgroundColor: areaGrad(document.getElementById("cHum").getContext("2d"), "#34d399", "2e"), fill: true, tension: 0.25, borderWidth: 2, pointRadius: 0, spanGaps: true }, { label: "Hygro Ext", data: hAligned.values[1], borderColor: "#c084fc", tension: 0.25, borderWidth: 2, pointRadius: 0, spanGaps: true }] }, options: zoomOpts() });
+        makeChart("cWifi", { type: "line", data: { labels: wAligned.labels, datasets: [{ label: "Présence", data: wAligned.values[0], borderColor: "#facc15", stepped: true, borderWidth: 2, pointRadius: 0, spanGaps: true }, { label: "Wi-Fi actif", data: wAligned.values[1], borderColor: "#2dd4bf", stepped: true, borderWidth: 2, pointRadius: 0, spanGaps: true }, { label: "TV allumée", data: wAligned.values[2], borderColor: "#a855f7", backgroundColor: "rgba(168,85,247,0.18)", stepped: true, borderWidth: 2, pointRadius: 0, spanGaps: true }] }, options: zoomOpts() });
+        makeChart("cLux", { type: "line", data: { labels: lux.map(d => d.t), datasets: [{ label: "Lux", data: lux.map(d => d.v), borderColor: "#fbbf24", backgroundColor: areaGrad(document.getElementById("cLux").getContext("2d"), "#fbbf24", "35"), fill: true, tension: 0.2, borderWidth: 2, pointRadius: 0 }] }, options: zoomOpts() });
+        errEl.textContent = "";
+      } catch (e) { errEl.textContent = "Courbes indisponibles : " + e.message; }
+    }
+
+    document.getElementById("rangeSelect").addEventListener("change", refreshCourbes);
+    function zoomRight(factor) {
+      Object.values(charts).forEach(ch => {
+        if (!ch || !ch.scales.x || ch.data.labels.length < 2) return;
+        const total = ch.data.labels.length;
+        const span = Math.max(4, (ch.scales.x.max ?? total - 1) - (ch.scales.x.min ?? 0));
+        const nextSpan = Math.min(total - 1, Math.max(4, Math.round(span / factor)));
+        ch.zoomScale("x", { min: Math.max(0, total - 1 - nextSpan), max: total - 1 }, "none");
+      });
+    }
+    function focusLastHours(hours) {
+      const rv = document.getElementById("rangeSelect").value;
+      const rh = rv === "-7d" ? 168 : parseInt(rv.replace(/[^0-9]/g, ""), 10) || 12;
+      const ratio = Math.min(1, hours / rh);
+      Object.values(charts).forEach(ch => {
+        const total = ch?.data?.labels?.length || 0;
+        if (total < 2) return;
+        ch.zoomScale("x", { min: Math.max(0, Math.round((total - 1) * (1 - ratio))), max: total - 1 }, "none");
+      });
+    }
+    document.getElementById("win2hBtn").addEventListener("click", () => focusLastHours(2));
+    document.getElementById("win6hBtn").addEventListener("click", () => focusLastHours(6));
+    document.getElementById("zoomInBtn").addEventListener("click", () => zoomRight(1.4));
+    document.getElementById("zoomOutBtn").addEventListener("click", () => zoomRight(0.7));
+    document.getElementById("resetZoomBtn").addEventListener("click", () => Object.values(charts).forEach(ch => ch?.resetZoom?.()));
+
+    window.lancerStationMeteoTv = async function () {
+      try { await fetch(GAS_URL + "?action=tv_meteo&_t=" + Date.now(), { cache: "no-store", mode: "no-cors" }); } catch (_) {}
+    };
+
+    const citySelect = document.getElementById("citySelect");
+    (window.VILLES_BRETONNES || []).forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = v.lat + "," + v.lon; opt.textContent = v.nom;
+      citySelect.appendChild(opt);
+    });
+    citySelect.addEventListener("change", refreshMeteo);
+
+    async function refreshMeteo() {
+      const errEl = document.getElementById("mErr");
+      try {
+        const [lat, lon] = citySelect.value.split(",").map(Number);
+        const h = (await fetchMeteo48h(lat, lon)).hourly || {};
+        loadedMeteo = true;
+        const times = h.time || [];
+        const labels = times.map(t => { const [d, hr] = t.split("T"); const [, m, day] = d.split("-"); return `${day}/${m} ${hr.slice(0,5)}`; });
+        const nowMs = Date.now();
+        let nowIdx = 0, bestDiff = Infinity;
+        times.forEach((t, i) => { const d = Math.abs(Date.parse(t) - nowMs); if (d < bestDiff) { bestDiff = d; nowIdx = i; } });
+        makeChart("mRain", { type: "bar", plugins: [nowVerticalLinePlugin], data: { labels, datasets: [{ label: "Pluie (mm)", data: h.precipitation || [], backgroundColor: "rgba(56,189,248,.75)", borderRadius: 4, yAxisID: "y" }, { type: "line", label: "Probabilité (%)", data: h.precipitation_probability || [], borderColor: "#f59e0b", tension: 0.3, borderWidth: 2, pointRadius: 0, yAxisID: "y1" }] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false }, plugins: { nowVerticalLine: { index: nowIdx }, legend: { labels: { color: "#cbd5e1" } } }, scales: { x: { ticks: { maxTicksLimit: 10, color: "#94a3b8" } }, y: { position: "left", ticks: { color: "#94a3b8" } }, y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: "#94a3b8" } } } } });
+        makeChart("mSun", { type: "bar", plugins: [nowVerticalLinePlugin], data: { labels, datasets: [{ label: "Soleil (min/h)", data: (h.sunshine_duration || []).map(s => Math.round((s || 0) / 60)), backgroundColor: "rgba(250,204,21,.8)", borderRadius: 4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { nowVerticalLine: { index: nowIdx }, legend: { labels: { color: "#cbd5e1" } } }, scales: { x: { ticks: { maxTicksLimit: 10, color: "#94a3b8" } }, y: { min: 0, max: 60, ticks: { color: "#94a3b8" } } } } });
+        errEl.textContent = "";
+      } catch (e) { errEl.textContent = "Météo indisponible : " + e.message; }
+    }
+
+    function renderHeatingBtn(on) {
+      currentHeating = Boolean(on);
+      const btn = document.getElementById("heatingToggleBtn"), txt = document.getElementById("heatingStateText");
+      btn.textContent = currentHeating ? "ON" : "OFF";
+      btn.style.background = currentHeating ? "linear-gradient(135deg,#ea580c,#f97316)" : "#0b1220";
+      btn.style.color = currentHeating ? "#fff" : "#94a3b8";
+      btn.style.borderColor = currentHeating ? "#f97316" : "rgba(148,163,184,.18)";
+      txt.textContent = currentHeating ? "Alertes chauffage actif (>21°C / absence)" : "Alertes chauffage désactivées";
+    }
+    async function loadHeatingState() { try { renderHeatingBtn(await getHeatingMode()); } catch (_) { document.getElementById("heatingStateText").textContent = "Erreur état chauffage"; } }
+    document.getElementById("heatingToggleBtn").addEventListener("click", async function () {
+      this.disabled = true;
+      try { renderHeatingBtn(await setHeatingMode(!currentHeating)); } catch (e) { document.getElementById("heatingStateText").textContent = "Erreur : " + e.message; }
+      this.disabled = false;
+    });
+
+    async function refreshTv() {
+      const el = document.getElementById("tvStatusText");
+      try { const st = await getTvStatus(); el.textContent = st.isOn ? "État : Allumée (présence probable)" : "État : Éteinte"; }
+      catch (e) { el.textContent = "TV : " + e.message; }
+    }
+    document.getElementById("tvOnBtn").addEventListener("click", async () => { try { await setTvPower(true); setTimeout(refreshTv, 2000); } catch (e) { document.getElementById("tvStatusText").textContent = e.message; } });
+    document.getElementById("tvOffBtn").addEventListener("click", async () => { try { await setTvPower(false); setTimeout(refreshTv, 2000); } catch (e) { document.getElementById("tvStatusText").textContent = e.message; } });
+
+    loadHeatingState(); refreshTv(); refreshPilotage();
+    setInterval(refreshTv, 60000);
+    setInterval(refreshPilotage, 30000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Station Météo TV - Lanvallay</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <style>
+    body { margin:0; font-family:system-ui,sans-serif; background:#0b1020; color:#e5e7eb; padding:20px; }
+    .grid-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+    .kpi { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
+    .kpi .lbl { font-size:12px; color:#9ca3af; }
+    .kpi .val { font-size:26px; font-weight:700; margin-top:4px; }
+    .grid-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px; }
+    .card { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; }
+    canvas { max-height:260px; }
+  </style>
+</head>
+<body>
+  <h1 style="margin:0 0 14px;font-size:22px;">Station Météo — Récap instantané</h1>
+  <div class="grid-kpi" id="kpiGrid"></div>
+  <div class="grid-charts">
+    <div class="card"><h3>CO2 (ppm)</h3><canvas id="cCo2"></canvas></div>
+    <div class="card"><h3>Températures Int / Ext (°C)</h3><canvas id="cTemp"></canvas></div>
+    <div class="card"><h3>Humidité (%)</h3><canvas id="cHum"></canvas></div>
+    <div class="card"><h3>TV allumée</h3><canvas id="cWifi"></canvas></div>
+    <div class="card"><h3>Capteur Lux</h3><canvas id="cLux"></canvas></div>
+  </div>
+  <script src="./shared.js?v=2.0.0"></script>
+  <script>
+    const tvCharts = {};
+    function fmtLabel(ms) {
+      return new Date(ms).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "");
+    }
+    function buildChart(id, label, pts, color, stepped) {
+      if (tvCharts[id]) tvCharts[id].destroy();
+      tvCharts[id] = new Chart(document.getElementById(id), {
+        type: "line",
+        data: { labels: pts.map(p => fmtLabel(p.ms)), datasets: [{ label, data: pts.map(p => p.v), borderColor: color, borderWidth: 2, pointRadius: 0, stepped: !!stepped }] },
+        options: { animation: false, scales: { x: { ticks: { maxTicksLimit: 8 } } } }
+      });
+    }
+    async function loadTvPage() {
+      try {
+        const data = await fetchInfluxAll("-12h");
+        const co2 = data.co2 || [], temp = data.temperature || [], tempExt = data.temp_ext || [], hum = data.humidity || [], lux = data.luminosite_lux || [], pres = data.presence || [], tv = data.tv_on || [];
+        const last = arr => arr.length ? arr[arr.length - 1].v : null;
+        const fmt = (v, unit) => v === null ? "—" : `${v} ${unit}`;
+        const kpis = [
+          ["CO2", fmt(last(co2), "ppm")],
+          ["Temp. Int", fmt(last(temp), "°C")],
+          ["Temp. Ext", fmt(last(tempExt), "°C")],
+          ["Humidité", fmt(last(hum), "%")],
+          ["Luminosité", fmt(last(lux), "lx")],
+          ["Présence", last(pres) === 1 ? "Oui" : (last(pres) === 0 ? "Non" : "—")],
+          ["TV", last(tv) === 1 ? "Allumée" : (last(tv) === 0 ? "Éteinte" : "—")]
+        ];
+        document.getElementById("kpiGrid").innerHTML = kpis.map(([l, v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+        buildChart("cCo2", "CO2", co2, "#f43f5e", false);
+        buildChart("cTemp", "Temp Int", temp, "#38bdf8", false);
+        buildChart("cHum", "Humidité", hum, "#10b981", false);
+        buildChart("cWifi", "TV allumée", tv, "#a855f7", true);
+        buildChart("cLux", "Lux", lux, "#f59e0b", false);
+      } catch (e) {
+        document.getElementById("kpiGrid").innerHTML = `<div class="kpi"><div class="lbl">Erreur</div><div class="val" style="font-size:16px">${e.message}</div></div>`;
+      }
+    }
+    loadTvPage();
+    setInterval(loadTvPage, 60000);
+  </script>
+</body>
+</html>
