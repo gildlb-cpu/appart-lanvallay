@@ -43,7 +43,7 @@ function doPost(e) {
     if (body.action === "write_tv") {
       const val = Number(body.tv_on) ? 1 : 0;
       const tsNs = body.ts_ns ? String(body.ts_ns) : String(Date.now()) + "000000";
-      writeInfluxLine_(body.measurement, `tv_on=${val}i`, tsNs);
+      writeInfluxLine_(body.measurement, `tv_on=${val}.0`, tsNs);
       return jsonOut_({ ok: true, tv_on: val });
     }
     return jsonOut_({ ok: false, error: "Action POST non supportee" });
@@ -65,7 +65,7 @@ function handleSetHeating_(params) {
 function handleTvPower_(params) {
   const turnOn = String(params.state || "").toLowerCase() === "on";
   const val = turnOn ? 1 : 0;
-  writeInfluxLine_(null, `tv_on=${val}i`, String(Date.now()) + "000000");
+  writeInfluxLine_(null, `tv_on=${val}.0`, String(Date.now()) + "000000");
   return jsonOut_({ ok: true, tv_on: val, note: "Enregistre dans InfluxDB (completer avec appel SmartThings si configure)" });
 }
 
